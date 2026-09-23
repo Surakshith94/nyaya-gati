@@ -1,0 +1,58 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# Node
+node_modules/
+.next/
+out/
+dist/
+
+# Logs
+*.log
+logs/
+
+# Database
+*.sqlite
+*.sqlite3
+
+# ML generated files
+*.joblib
+*.pkl
+*.pickle
+
+# Uploaded/generated documents
+uploads/
+storage/
+
+# Dataset files
+data/raw/*
+data/external/*
+data/processed/*
+data/synthetic/*
+
+# Keep dataset documentation
+!data/raw/README.md
+!data/external/README.md
+!data/processed/README.md
+!data/synthetic/README.md
+
+# OS
+.DS_Store
+Thumbs.db
