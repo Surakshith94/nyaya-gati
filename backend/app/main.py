@@ -1,10 +1,13 @@
 from fastapi import FastAPI
+from backend.app.api.timeline import router as timeline_router
 
 app = FastAPI(
     title="NYAYA-GATI API",
     version="0.1.0",
     description="Explainable AI-powered judicial case management and decision-support system.",
 )
+
+app.include_router(timeline_router)
 
 
 @app.get("/health")

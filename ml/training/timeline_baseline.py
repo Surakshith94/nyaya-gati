@@ -8,6 +8,7 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
+from ml.features.timeline_rich_features import add_rich_timeline_features
 
 
 CATEGORICAL_FEATURES = [
@@ -21,6 +22,18 @@ NUMERIC_FEATURES = [
     "hearing_count_so_far",
     "days_since_last_hearing",
     "has_hearings",
+]
+
+RICH_FEATURE_COLUMNS = [
+    "case_type",
+    "case_category",
+    "case_nature",
+    "case_age_days",
+    "hearing_count_so_far",
+    "days_since_last_hearing",
+    "has_hearings",
+    "hearing_frequency",
+    "case_age_per_hearing",
 ]
 
 TARGET_COLUMN = "target_actual_case_duration_days"
@@ -126,3 +139,70 @@ def save_model(
         model,
         path,
     )
+
+def train_rich_baseline(train_df, validation_df):
+    train_df = add_rich_timeline_features(train_df)
+    validation_df = add_rich_timeline_features(validation_df)
+
+    categorical_features = [
+        "case_type",
+        "case_category",
+        "case_nature",
+    ]
+
+    numeric_features = [
+        "case_age_days",
+        "hearing_count_so_far",
+        "days_since_last_hearing",
+        "has_hearings",
+        "hearing_frequency",
+        "case_age_per_hearing",
+    ]
+
+    preprocessor = ColumnTransformer(
+        transformers=[
+            (
+                "categorical",
+                OneHotEncoder(handle_unknown="ignore"),
+                categorical_features,
+            ),
+            (
+                "numeric",
+                "passthrough",
+                numeric_features,
+            ),
+        ]
+    )
+
+    model = Pipeline(
+        steps=[
+            ("preprocessor", preprocessor),
+            (
+                "regressor",
+                RandomForestRegressor(
+                    n_estimators=300,
+                    random_state=42,
+                    n_jobs=-1,
+                    max_features="sqrt",
+                ),
+            ),
+        ]
+    )
+
+    X_train = train_df[RICH_FEATURE_COLUMNS]
+    y_train = train_df[TARGET_COLUMN]
+
+    X_validation = validation_df[RICH_FEATURE_COLUMNS]
+    y_validation = validation_df[TARGET_COLUMN]
+
+    model.fit(X_train, y_train)
+
+    predictions = model.predict(X_validation)
+
+    metrics = evaluate_model(
+        model,
+        X_validation,
+        y_validation,
+    )
+
+    return model, metrics
