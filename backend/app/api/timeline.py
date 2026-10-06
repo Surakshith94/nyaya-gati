@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -5,6 +7,8 @@ from backend.app.db.dependencies import get_db
 from backend.app.models.case import Case
 from backend.app.models.timeline_prediction import TimelinePrediction
 from backend.app.schemas.timeline import (
+    TimelinePredictionHistoryItem,
+    TimelinePredictionHistoryResponse,
     TimelinePredictionRequest,
     TimelinePredictionResponse,
 )
@@ -67,3 +71,43 @@ def predict_timeline(
     db.commit()
 
     return prediction
+
+@router.get(
+    "/cases/{case_id}/history",
+    response_model=TimelinePredictionHistoryResponse,
+)
+def get_timeline_history(
+    case_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    case = db.get(Case, case_id)
+
+    if case is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Case not found",
+        )
+
+    predictions = (
+        db.query(TimelinePrediction)
+        .filter(TimelinePrediction.case_id == case_id)
+        .order_by(TimelinePrediction.snapshot_date.asc())
+        .all()
+    )
+
+    return TimelinePredictionHistoryResponse(
+        case_id=case_id,
+        predictions=[
+            TimelinePredictionHistoryItem(
+                id=prediction.id,
+                snapshot_date=prediction.snapshot_date,
+                predicted_total_duration_days=prediction.predicted_total_duration_days,
+                predicted_remaining_duration_days=prediction.predicted_remaining_duration_days,
+                estimated_disposal_date=prediction.estimated_disposal_date,
+                model_name=prediction.model_name,
+                model_version=prediction.model_version,
+                created_at=prediction.created_at,
+            )
+            for prediction in predictions
+        ],
+    )

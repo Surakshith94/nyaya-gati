@@ -1,6 +1,7 @@
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
-
+from typing import List as TypingList
+from narwhals import List
 from pydantic import BaseModel, Field
 
 
@@ -22,3 +23,18 @@ class TimelinePredictionResponse(BaseModel):
     predicted_total_duration_days: float
     predicted_remaining_duration_days: float
     estimated_disposal_date: date
+
+class TimelinePredictionHistoryItem(BaseModel):
+    id: UUID
+    snapshot_date: date
+    predicted_total_duration_days: float
+    predicted_remaining_duration_days: float
+    estimated_disposal_date: date
+    model_name: str
+    model_version: str
+    created_at: datetime
+
+
+class TimelinePredictionHistoryResponse(BaseModel):
+    case_id: UUID
+    predictions: list[TimelinePredictionHistoryItem]

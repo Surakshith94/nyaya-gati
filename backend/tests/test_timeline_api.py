@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi.testclient import TestClient
 
 from backend.app.db.session import SessionLocal
@@ -112,6 +114,77 @@ def test_case_not_found():
     response = client.post(
         "/timeline/predict",
         json=payload,
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Case not found"
+
+def test_timeline_history_returns_predictions(test_case):
+    db = SessionLocal()
+
+    try:
+        first = TimelinePrediction(
+            case_id=test_case.id,
+            snapshot_date=date(2025, 1, 1),
+            predicted_total_duration_days=76.37,
+            predicted_remaining_duration_days=16.37,
+            estimated_disposal_date=date(2025, 3, 18),
+            model_name="ncltm_timeline_gb_absolute_error",
+            model_version="1.0",
+        )
+
+        second = TimelinePrediction(
+            case_id=test_case.id,
+            snapshot_date=date(2025, 2, 1),
+            predicted_total_duration_days=80.25,
+            predicted_remaining_duration_days=20.25,
+            estimated_disposal_date=date(2025, 4, 22),
+            model_name="ncltm_timeline_gb_absolute_error",
+            model_version="1.0",
+        )
+
+        db.add_all([first, second])
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.get(
+        f"/timeline/cases/{test_case.id}/history"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["case_id"] == str(test_case.id)
+    assert len(data["predictions"]) == 2
+
+    assert (
+        data["predictions"][0]["snapshot_date"]
+        == "2025-01-01"
+    )
+    assert (
+        data["predictions"][1]["snapshot_date"]
+        == "2025-02-01"
+    )
+
+
+def test_timeline_history_empty(test_case):
+    response = client.get(
+        f"/timeline/cases/{test_case.id}/history"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["case_id"] == str(test_case.id)
+    assert data["predictions"] == []
+
+
+def test_timeline_history_case_not_found():
+    response = client.get(
+        "/timeline/cases/00000000-0000-0000-0000-000000000001/history"
     )
 
     assert response.status_code == 404
