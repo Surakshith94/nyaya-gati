@@ -1,5 +1,9 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
+from backend.app.db.dependencies import get_db
+from backend.app.models.case import Case
+from backend.app.models.timeline_prediction import TimelinePrediction
 from backend.app.schemas.timeline import (
     TimelinePredictionRequest,
     TimelinePredictionResponse,
@@ -16,15 +20,23 @@ router = APIRouter(
 
 timeline_service = TimelinePredictionService()
 
-
 @router.post(
     "/predict",
     response_model=TimelinePredictionResponse,
 )
 def predict_timeline(
     request: TimelinePredictionRequest,
+    db: Session = Depends(get_db),
 ):
-    return timeline_service.predict(
+    case = db.get(Case, request.case_id)
+
+    if case is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Case not found",
+        )
+
+    prediction = timeline_service.predict(
         case_type=request.case_type,
         case_category=request.case_category,
         case_nature=request.case_nature,
@@ -34,3 +46,24 @@ def predict_timeline(
         has_hearings=request.has_hearings,
         snapshot_date=request.snapshot_date,
     )
+
+    timeline_prediction = TimelinePrediction(
+        case_id=request.case_id,
+        snapshot_date=request.snapshot_date,
+        predicted_total_duration_days=prediction[
+            "predicted_total_duration_days"
+        ],
+        predicted_remaining_duration_days=prediction[
+            "predicted_remaining_duration_days"
+        ],
+        estimated_disposal_date=prediction[
+            "estimated_disposal_date"
+        ],
+        model_name="ncltm_timeline_gb_absolute_error",
+        model_version="1.0",
+    )
+
+    db.add(timeline_prediction)
+    db.commit()
+
+    return prediction

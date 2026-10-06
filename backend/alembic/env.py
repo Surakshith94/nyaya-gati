@@ -6,6 +6,9 @@ from sqlalchemy import engine_from_config, pool
 from backend.app.db.base import Base
 from backend.app.db.session import settings
 
+from backend.app.models.case import Case  # noqa: E402,F401
+from backend.app.models.timeline_prediction import TimelinePrediction  # noqa: E402,F401
+
 config = context.config
 
 if config.config_file_name is not None:

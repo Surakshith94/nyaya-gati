@@ -1,9 +1,11 @@
 from datetime import date
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 
 class TimelinePredictionRequest(BaseModel):
+    case_id: UUID
     case_type: str
     case_category: str
     case_nature: str
