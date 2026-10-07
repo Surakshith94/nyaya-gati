@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from backend.app.api.timeline import router as timeline_router
+from backend.app.api.merit import router as merit_router
 
 app = FastAPI(
     title="NYAYA-GATI API",
@@ -8,6 +9,7 @@ app = FastAPI(
 )
 
 app.include_router(timeline_router)
+app.include_router(merit_router)
 
 
 @app.get("/health")
