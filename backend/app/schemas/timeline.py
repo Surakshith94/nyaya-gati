@@ -38,3 +38,14 @@ class TimelinePredictionHistoryItem(BaseModel):
 class TimelinePredictionHistoryResponse(BaseModel):
     case_id: UUID
     predictions: list[TimelinePredictionHistoryItem]
+
+class TimelinePredictionDetailResponse(BaseModel):
+    id: UUID
+    case_id: UUID
+    snapshot_date: date
+    predicted_total_duration_days: float
+    predicted_remaining_duration_days: float
+    estimated_disposal_date: date
+    model_name: str
+    model_version: str
+    created_at: datetime

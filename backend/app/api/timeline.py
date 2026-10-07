@@ -7,6 +7,7 @@ from backend.app.db.dependencies import get_db
 from backend.app.models.case import Case
 from backend.app.models.timeline_prediction import TimelinePrediction
 from backend.app.schemas.timeline import (
+    TimelinePredictionDetailResponse,
     TimelinePredictionHistoryItem,
     TimelinePredictionHistoryResponse,
     TimelinePredictionRequest,
@@ -110,4 +111,32 @@ def get_timeline_history(
             )
             for prediction in predictions
         ],
+    )
+
+@router.get(
+    "/predictions/{prediction_id}",
+    response_model=TimelinePredictionDetailResponse,
+)
+def get_timeline_prediction(
+    prediction_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    prediction = db.get(TimelinePrediction, prediction_id)
+
+    if prediction is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Timeline prediction not found",
+        )
+
+    return TimelinePredictionDetailResponse(
+        id=prediction.id,
+        case_id=prediction.case_id,
+        snapshot_date=prediction.snapshot_date,
+        predicted_total_duration_days=prediction.predicted_total_duration_days,
+        predicted_remaining_duration_days=prediction.predicted_remaining_duration_days,
+        estimated_disposal_date=prediction.estimated_disposal_date,
+        model_name=prediction.model_name,
+        model_version=prediction.model_version,
+        created_at=prediction.created_at,
     )

@@ -1,4 +1,5 @@
 from datetime import date
+import uuid
 
 from fastapi.testclient import TestClient
 
@@ -189,3 +190,46 @@ def test_timeline_history_case_not_found():
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Case not found"
+
+def test_get_timeline_prediction(test_case, db_session):
+    prediction = TimelinePrediction(
+        case_id=test_case.id,
+        snapshot_date=date(2025, 1, 15),
+        predicted_total_duration_days=120.0,
+        predicted_remaining_duration_days=80.0,
+        estimated_disposal_date=date(2025, 5, 15),
+        model_name="ncltm_timeline_gb_absolute_error",
+        model_version="1.0",
+    )
+
+    db_session.add(prediction)
+    db_session.commit()
+    db_session.refresh(prediction)
+
+    response = client.get(
+        f"/timeline/predictions/{prediction.id}"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["id"] == str(prediction.id)
+    assert data["case_id"] == str(test_case.id)
+    assert data["snapshot_date"] == "2025-01-15"
+    assert data["predicted_total_duration_days"] == 120.0
+    assert data["predicted_remaining_duration_days"] == 80.0
+    assert data["estimated_disposal_date"] == "2025-05-15"
+    assert data["model_name"] == "ncltm_timeline_gb_absolute_error"
+    assert data["model_version"] == "1.0"
+
+
+def test_get_timeline_prediction_not_found():
+    prediction_id = uuid.uuid4()
+
+    response = client.get(
+        f"/timeline/predictions/{prediction_id}"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Timeline prediction not found"
