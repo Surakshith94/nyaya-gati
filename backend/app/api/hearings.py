@@ -1,0 +1,116 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from backend.app.auth.permissions import require_permission
+from backend.app.db.session import get_db
+from backend.app.models.hearing import Hearing
+from backend.app.models.user import User
+from backend.app.schemas.hearing import (
+    HearingCreateRequest,
+    HearingResponse,
+    HearingUpdateRequest,
+)
+from backend.app.schemas.rbac import Permission
+from backend.app.services.hearing_service import HearingService
+
+
+router = APIRouter(prefix="/hearings", tags=["Hearings"])
+
+hearing_service = HearingService()
+
+
+@router.post("/", response_model=HearingResponse)
+def create_hearing(
+    request: HearingCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.UPDATE_CASE)
+    ),
+):
+    return hearing_service.create_hearing(
+        db=db,
+        case_id=request.case_id,
+        hearing_date=request.hearing_date,
+        hearing_type=request.hearing_type,
+        status=request.status,
+        outcome=request.outcome,
+        notes=request.notes,
+    )
+
+
+@router.get(
+    "/case/{case_id}",
+    response_model=list[HearingResponse],
+)
+def list_case_hearings(
+    case_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.VIEW_CASES)
+    ),
+):
+    return hearing_service.list_hearings_for_case(
+        db=db,
+        case_id=case_id,
+    )
+
+
+@router.get(
+    "/{hearing_id}",
+    response_model=HearingResponse,
+)
+def get_hearing(
+    hearing_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.VIEW_CASES)
+    ),
+):
+    hearing = hearing_service.get_hearing(
+        db=db,
+        hearing_id=hearing_id,
+    )
+
+    if hearing is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Hearing not found",
+        )
+
+    return hearing
+
+
+@router.put(
+    "/{hearing_id}",
+    response_model=HearingResponse,
+)
+def update_hearing(
+    hearing_id: uuid.UUID,
+    request: HearingUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.UPDATE_CASE)
+    ),
+):
+    hearing = hearing_service.get_hearing(
+        db=db,
+        hearing_id=hearing_id,
+    )
+
+    if hearing is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Hearing not found",
+        )
+
+    return hearing_service.update_hearing(
+        db=db,
+        hearing=hearing,
+        hearing_date=request.hearing_date,
+        hearing_type=request.hearing_type,
+        status=request.status,
+        outcome=request.outcome,
+        notes=request.notes,
+    )

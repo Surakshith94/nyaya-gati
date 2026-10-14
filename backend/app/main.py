@@ -7,6 +7,7 @@ from backend.app.api.explanation import router as explanation_router
 from backend.app.api.users import router as users_router  # Import the users router
 from backend.app.api.auth import router as auth_router  # Import the auth router
 from backend.app.api.cases import router as cases_router  # Import the cases router
+from backend.app.api.hearings import router as hearings_router  # Import the hearings router
 
 app = FastAPI(
     title="NYAYA-GATI API",
@@ -22,6 +23,7 @@ app.include_router(explanation_router)
 app.include_router(users_router)  # Include the users router for user management endpoints
 app.include_router(auth_router)  # Include the auth router for authentication endpoints
 app.include_router(cases_router)  # Include the cases router for case management endpoints
+app.include_router(hearings_router)  # Include the hearings router for hearing management endpoints
 
 @app.get("/health")
 def health():
