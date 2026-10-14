@@ -3,9 +3,12 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from backend.app.auth.permissions import require_permission
 from backend.app.db.dependencies import get_db
 from backend.app.models.case import Case
 from backend.app.models.timeline_prediction import TimelinePrediction
+from backend.app.models.user import User
+from backend.app.schemas.rbac import Permission
 from backend.app.schemas.timeline import (
     TimelinePredictionDetailResponse,
     TimelinePredictionHistoryItem,
@@ -13,9 +16,7 @@ from backend.app.schemas.timeline import (
     TimelinePredictionRequest,
     TimelinePredictionResponse,
 )
-from backend.app.services.timeline_service import (
-    TimelinePredictionService,
-)
+from backend.app.services.timeline_service import TimelinePredictionService
 
 
 router = APIRouter(
@@ -25,6 +26,7 @@ router = APIRouter(
 
 timeline_service = TimelinePredictionService()
 
+
 @router.post(
     "/predict",
     response_model=TimelinePredictionResponse,
@@ -32,6 +34,9 @@ timeline_service = TimelinePredictionService()
 def predict_timeline(
     request: TimelinePredictionRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.VIEW_TIMELINE)
+    ),
 ):
     case = db.get(Case, request.case_id)
 
@@ -73,6 +78,7 @@ def predict_timeline(
 
     return prediction
 
+
 @router.get(
     "/cases/{case_id}/history",
     response_model=TimelinePredictionHistoryResponse,
@@ -80,6 +86,9 @@ def predict_timeline(
 def get_timeline_history(
     case_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.VIEW_TIMELINE)
+    ),
 ):
     case = db.get(Case, case_id)
 
@@ -113,6 +122,7 @@ def get_timeline_history(
         ],
     )
 
+
 @router.get(
     "/predictions/{prediction_id}",
     response_model=TimelinePredictionDetailResponse,
@@ -120,6 +130,9 @@ def get_timeline_history(
 def get_timeline_prediction(
     prediction_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.VIEW_TIMELINE)
+    ),
 ):
     prediction = db.get(TimelinePrediction, prediction_id)
 

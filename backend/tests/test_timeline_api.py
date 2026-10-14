@@ -6,9 +6,45 @@ from fastapi.testclient import TestClient
 from backend.app.db.session import SessionLocal
 from backend.app.main import app
 from backend.app.models.timeline_prediction import TimelinePrediction
+from backend.app.auth.jwt import create_access_token
+from backend.app.auth.password import hash_password
+from backend.app.models.user import User
+from backend.app.schemas.rbac import UserRole
 
 
 client = TestClient(app)
+
+def create_test_judge():
+    db = SessionLocal()
+    user = User(
+        username=f"timeline-judge-{uuid.uuid4()}",
+        password_hash=hash_password("Test@12345"),
+        role=UserRole.JUDGE.value,
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    user_id = user.id
+    db.close()
+    return user_id
+
+
+def delete_test_user(user_id):
+    db = SessionLocal()
+    user = db.get(User, user_id)
+    if user:
+        db.delete(user)
+        db.commit()
+    db.close()
+
+
+def get_auth_headers(user_id):
+    token = create_access_token(
+        user_id=str(user_id),
+        role=UserRole.JUDGE.value,
+    )
+    return {"Authorization": f"Bearer {token}"}
 
 
 VALID_PAYLOAD = {
@@ -28,10 +64,16 @@ def test_timeline_prediction_success(test_case):
     payload = VALID_PAYLOAD.copy()
     payload["case_id"] = str(test_case.id)
 
-    response = client.post(
-        "/timeline/predict",
-        json=payload,
-    )
+    user_id = create_test_judge()
+
+    try:
+        response = client.post(
+            "/timeline/predict",
+            headers=get_auth_headers(user_id),
+            json=payload,
+        )
+    finally:
+        delete_test_user(user_id)
 
     assert response.status_code == 200
 
@@ -62,63 +104,91 @@ def test_timeline_prediction_success(test_case):
 
 
 def test_negative_case_age_rejected():
-    payload = VALID_PAYLOAD.copy()
-    payload["case_age_days"] = -1
+    user_id = create_test_judge()
 
-    response = client.post(
-        "/timeline/predict",
-        json=payload,
-    )
+    try:
+        payload = VALID_PAYLOAD.copy()
+        payload["case_age_days"] = -1
 
-    assert response.status_code == 422
+        response = client.post(
+            "/timeline/predict",
+            headers=get_auth_headers(user_id),
+            json=payload,
+        )
 
+        assert response.status_code == 422
+    finally:
+        delete_test_user(user_id)
 
 def test_negative_hearing_count_rejected():
-    payload = VALID_PAYLOAD.copy()
-    payload["hearing_count_so_far"] = -1
+    user_id = create_test_judge()
 
-    response = client.post(
-        "/timeline/predict",
-        json=payload,
-    )
+    try:
+        payload = VALID_PAYLOAD.copy()
+        payload["hearing_count_so_far"] = -1
 
-    assert response.status_code == 422
+        response = client.post(
+            "/timeline/predict",
+            headers=get_auth_headers(user_id),
+            json=payload,
+        )
 
+        assert response.status_code == 422
+    finally:
+        delete_test_user(user_id)
 
 def test_invalid_has_hearings_rejected():
-    payload = VALID_PAYLOAD.copy()
-    payload["has_hearings"] = 2
+    user_id = create_test_judge()
 
-    response = client.post(
-        "/timeline/predict",
-        json=payload,
-    )
+    try:
+        payload = VALID_PAYLOAD.copy()
+        payload["has_hearings"] = 2
 
-    assert response.status_code == 422
+        response = client.post(
+            "/timeline/predict",
+            headers=get_auth_headers(user_id),
+            json=payload,
+        )
+
+        assert response.status_code == 422
+    finally:
+        delete_test_user(user_id)
 
 
 def test_missing_required_field_rejected():
-    payload = VALID_PAYLOAD.copy()
-    del payload["case_category"]
+    user_id = create_test_judge()
 
-    response = client.post(
-        "/timeline/predict",
-        json=payload,
-    )
+    try:
+        payload = VALID_PAYLOAD.copy()
+        del payload["case_category"]
 
-    assert response.status_code == 422
+        response = client.post(
+            "/timeline/predict",
+            headers=get_auth_headers(user_id),
+            json=payload,
+        )
+
+        assert response.status_code == 422
+    finally:
+        delete_test_user(user_id)
 
 def test_case_not_found():
-    payload = VALID_PAYLOAD.copy()
-    payload["case_id"] = "00000000-0000-0000-0000-000000000001"
+    user_id = create_test_judge()
 
-    response = client.post(
-        "/timeline/predict",
-        json=payload,
-    )
+    try:
+        payload = VALID_PAYLOAD.copy()
+        payload["case_id"] = "00000000-0000-0000-0000-000000000001"
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Case not found"
+        response = client.post(
+            "/timeline/predict",
+            headers=get_auth_headers(user_id),
+            json=payload,
+        )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Case not found"
+    finally:
+        delete_test_user(user_id)
 
 def test_timeline_history_returns_predictions(test_case):
     db = SessionLocal()
@@ -149,9 +219,15 @@ def test_timeline_history_returns_predictions(test_case):
     finally:
         db.close()
 
-    response = client.get(
-        f"/timeline/cases/{test_case.id}/history"
-    )
+    user_id = create_test_judge()
+
+    try:
+        response = client.get(
+            f"/timeline/cases/{test_case.id}/history",
+            headers=get_auth_headers(user_id),
+        )
+    finally:
+        delete_test_user(user_id)
 
     assert response.status_code == 200
 
@@ -164,6 +240,7 @@ def test_timeline_history_returns_predictions(test_case):
         data["predictions"][0]["snapshot_date"]
         == "2025-01-01"
     )
+
     assert (
         data["predictions"][1]["snapshot_date"]
         == "2025-02-01"
@@ -171,25 +248,37 @@ def test_timeline_history_returns_predictions(test_case):
 
 
 def test_timeline_history_empty(test_case):
-    response = client.get(
-        f"/timeline/cases/{test_case.id}/history"
-    )
+    user_id = create_test_judge()
 
-    assert response.status_code == 200
+    try:
+        response = client.get(
+            f"/timeline/cases/{test_case.id}/history",
+            headers=get_auth_headers(user_id),
+        )
 
-    data = response.json()
+        assert response.status_code == 200
 
-    assert data["case_id"] == str(test_case.id)
-    assert data["predictions"] == []
+        data = response.json()
+
+        assert data["case_id"] == str(test_case.id)
+        assert data["predictions"] == []
+    finally:
+        delete_test_user(user_id)
 
 
 def test_timeline_history_case_not_found():
-    response = client.get(
-        "/timeline/cases/00000000-0000-0000-0000-000000000001/history"
-    )
+    user_id = create_test_judge()
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Case not found"
+    try:
+        response = client.get(
+            "/timeline/cases/00000000-0000-0000-0000-000000000001/history",
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Case not found"
+    finally:
+        delete_test_user(user_id)
 
 def test_get_timeline_prediction(test_case, db_session):
     prediction = TimelinePrediction(
@@ -206,9 +295,15 @@ def test_get_timeline_prediction(test_case, db_session):
     db_session.commit()
     db_session.refresh(prediction)
 
-    response = client.get(
-        f"/timeline/predictions/{prediction.id}"
-    )
+    user_id = create_test_judge()
+
+    try:
+        response = client.get(
+            f"/timeline/predictions/{prediction.id}",
+            headers=get_auth_headers(user_id),
+        )
+    finally:
+        delete_test_user(user_id)
 
     assert response.status_code == 200
 
@@ -225,11 +320,18 @@ def test_get_timeline_prediction(test_case, db_session):
 
 
 def test_get_timeline_prediction_not_found():
-    prediction_id = uuid.uuid4()
+    user_id = create_test_judge()
 
-    response = client.get(
-        f"/timeline/predictions/{prediction_id}"
-    )
+    try:
+        prediction_id = uuid.uuid4()
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Timeline prediction not found"
+        response = client.get(
+            f"/timeline/predictions/{prediction_id}",
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Timeline prediction not found"
+    finally:
+        delete_test_user(user_id)
+
