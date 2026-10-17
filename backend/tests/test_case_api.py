@@ -251,3 +251,27 @@ def test_update_case():
 
     finally:
         delete_test_user(user_id)
+
+
+def test_create_case_rejects_invalid_case_type():
+    user_id = create_test_admin()
+
+    try:
+        response = client.post(
+            "/cases/",
+            json={
+                "case_number": f"TEST-{uuid.uuid4()}",
+                "title": "Invalid Case Type",
+                "case_type": "FAMILY",
+                "category": "GENERAL",
+                "description": "Should be rejected",
+                "filing_date": "2026-10-13",
+                "status": "PENDING",
+            },
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 422
+
+    finally:
+        delete_test_user(user_id)

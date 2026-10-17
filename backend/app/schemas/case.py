@@ -2,12 +2,16 @@ from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+from enum import Enum
 
+class CaseType(str,Enum):
+    CIVIL = "CIVIL"
+    CRIMINAL = "CRIMINAL"
 
 class CaseCreateRequest(BaseModel):
     case_number: str = Field(min_length=1, max_length=50)
     title: str = Field(min_length=1, max_length=500)
-    case_type: str = Field(min_length=1, max_length=50)
+    case_type: CaseType
     category: str | None = Field(default=None, max_length=100)
     description: str | None = None
     filing_date: date | None = None
@@ -15,7 +19,7 @@ class CaseCreateRequest(BaseModel):
 
 class CaseUpdateRequest(BaseModel):
     title: str | None = Field(default=None, max_length=500)
-    case_type: str | None = Field(default=None, max_length=50)
+    case_type: CaseType | None = None
     category: str | None = Field(default=None, max_length=100)
     description: str | None = None
     filing_date: date | None = None
