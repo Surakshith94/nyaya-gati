@@ -10,6 +10,7 @@ from backend.app.models.hearing import Hearing  # noqa: E402,F401
 from backend.app.models.petition import Petition  # noqa: E402,F401
 from backend.app.models.timeline_prediction import TimelinePrediction  # noqa: E402,F401
 from backend.app.models.user import User  # noqa: E402,F401
+from backend.app.models.audit_log import AuditLog  # noqa: E402,F401
 
 config = context.config
 
