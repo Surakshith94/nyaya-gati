@@ -11,7 +11,7 @@ from backend.app.services.case_service  import CaseService
 import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-
+from backend.app.schemas.case_history import CaseHistoryResponse
 
 router = APIRouter(prefix="/cases", tags=["Cases"])
 
@@ -108,4 +108,41 @@ def update_case(
         description=request.description,
         filing_date=request.filing_date,
         status=request.status,
+    )
+
+@router.get(
+    "/{case_id}/history",
+    response_model=CaseHistoryResponse,
+    dependencies=[Depends(require_permission(Permission.VIEW_CASES))],
+)
+def get_case_history(
+    case_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    result = case_service.get_case_history(
+        db=db,
+        case_id=case_id,
+    )
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+
+    case, hearings = result
+
+    return CaseHistoryResponse(
+        case_id=case.id,
+        case_number=case.case_number,
+        case_title=case.title,
+        case_type=case.case_type,
+        hearings=[
+            {
+                "hearing_id": hearing.id,
+                "hearing_date": hearing.hearing_date,
+                "hearing_type": hearing.hearing_type,
+                "status": hearing.status,
+                "outcome": hearing.outcome,
+                "notes": hearing.notes,
+            }
+            for hearing in hearings
+        ],
     )

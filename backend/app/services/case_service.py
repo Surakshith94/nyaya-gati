@@ -2,6 +2,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from backend.app.models.case import Case
+from backend.app.models.hearing import Hearing
 
 
 class CaseService:
@@ -83,3 +84,25 @@ class CaseService:
         db.refresh(case)
 
         return case
+
+    def get_case_history(
+        self,
+        db: Session,
+        case_id,
+    ):
+        case = self.get_case(
+            db=db,
+            case_id=case_id,
+        )
+
+        if case is None:
+            return None
+
+        hearings = (
+            db.query(Hearing)
+            .filter(Hearing.case_id == case_id)
+            .order_by(Hearing.hearing_date.asc())
+            .all()
+        )
+
+        return case, hearings
