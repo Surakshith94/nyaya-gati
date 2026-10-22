@@ -7,6 +7,7 @@ from backend.app.models.case import Case
 from backend.app.models.user import User
 from backend.app.schemas.case import CaseCreateRequest, CaseResponse, CaseUpdateRequest
 from backend.app.schemas.rbac import Permission
+from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.case_service  import CaseService 
 import uuid
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,6 +17,7 @@ from backend.app.schemas.case_history import CaseHistoryResponse
 router = APIRouter(prefix="/cases", tags=["Cases"])
 
 case_service = CaseService()
+audit_log_service = AuditLogService()
 
 
 @router.post("/", response_model=CaseResponse)
@@ -35,6 +37,14 @@ def create_case(
         description=request.description,
         filing_date=request.filing_date,
         status=request.status,
+    )
+    audit_log_service.create_log(
+        db=db,
+        user_id=current_user.id,
+        action="CREATE",
+        entity_type="CASE",
+        entity_id=str(case.id),
+        details=f"Case {case.case_number} created",
     )
 
     return case
@@ -99,7 +109,7 @@ def update_case(
             detail="Case not found",
         )
 
-    return case_service.update_case(
+    updated_case = case_service.update_case(
         db=db,
         case=case,
         title=request.title,
@@ -109,6 +119,17 @@ def update_case(
         filing_date=request.filing_date,
         status=request.status,
     )
+
+    audit_log_service.create_log(
+        db=db,
+        user_id=current_user.id,
+        action="UPDATE",
+        entity_type="CASE",
+        entity_id=str(updated_case.id),
+        details=f"Case {updated_case.case_number} updated",
+    )
+
+    return updated_case
 
 @router.get(
     "/{case_id}/history",
