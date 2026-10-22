@@ -10,7 +10,7 @@ from backend.app.api.cases import router as cases_router  # Import the cases rou
 from backend.app.api.hearings import router as hearings_router  # Import the hearings router
 from backend.app.api.petitions import router as petitions_router  # Import the petitions router 
 from backend.app.api.audit_logs import router as audit_logs_router  # Import the audit logs router
-
+from backend.app.api.fairness import router as fairness_router  # Import the fairness router
 app = FastAPI(
     title="NYAYA-GATI API",
     version="0.1.0",
@@ -28,6 +28,7 @@ app.include_router(cases_router)  # Include the cases router for case management
 app.include_router(hearings_router)  # Include the hearings router for hearing management endpoints
 app.include_router(petitions_router)  # Include the petitions router for petition management endpoints
 app.include_router(audit_logs_router)  # Include the audit logs router for audit log management endpoints
+app.include_router(fairness_router)  # Include the fairness router for fairness evaluation endpoints
 @app.get("/health")
 def health():
     return {
