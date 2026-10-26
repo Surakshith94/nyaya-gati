@@ -117,7 +117,7 @@ def update_hearing(
             detail="Hearing not found",
         )
 
-    return hearing_service.update_hearing(
+    updated_hearing = hearing_service.update_hearing(
         db=db,
         hearing=hearing,
         hearing_date=request.hearing_date,
@@ -126,3 +126,14 @@ def update_hearing(
         outcome=request.outcome,
         notes=request.notes,
     )
+
+    audit_log_service.create_log(
+        db=db,
+        user_id=current_user.id,
+        action="UPDATE",
+        entity_type="HEARING",
+        entity_id=str(updated_hearing.id),
+        details=f"Hearing for case {updated_hearing.case_id} updated",
+    )
+
+    return updated_hearing
