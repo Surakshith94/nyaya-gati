@@ -13,13 +13,14 @@ from backend.app.schemas.hearing import (
     HearingUpdateRequest,
 )
 from backend.app.schemas.rbac import Permission
+from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.hearing_service import HearingService
 
 
 router = APIRouter(prefix="/hearings", tags=["Hearings"])
 
 hearing_service = HearingService()
-
+audit_log_service = AuditLogService()
 
 @router.post("/", response_model=HearingResponse)
 def create_hearing(
@@ -29,7 +30,7 @@ def create_hearing(
         require_permission(Permission.UPDATE_CASE)
     ),
 ):
-    return hearing_service.create_hearing(
+    hearing = hearing_service.create_hearing(
         db=db,
         case_id=request.case_id,
         hearing_date=request.hearing_date,
@@ -38,6 +39,17 @@ def create_hearing(
         outcome=request.outcome,
         notes=request.notes,
     )
+
+    audit_log_service.create_log(
+        db=db,
+        user_id=current_user.id,
+        action="CREATE",
+        entity_type="HEARING",
+        entity_id=str(hearing.id),
+        details=f"Hearing created for case {hearing.case_id}",
+    )
+
+    return hearing
 
 
 @router.get(
