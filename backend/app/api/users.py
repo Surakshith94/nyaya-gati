@@ -6,12 +6,14 @@ from backend.app.db.session import get_db
 from backend.app.models.user import User
 from backend.app.schemas.rbac import Permission
 from backend.app.schemas.user import UserCreateRequest, UserResponse
+from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.user_service import UserService
 
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
 user_service = UserService()
+audit_log_service = AuditLogService()
 
 
 @router.post("/", response_model=UserResponse)
@@ -27,6 +29,15 @@ def create_user(
         username=request.username,
         password=request.password,
         role=request.role,
+    )
+
+    audit_log_service.create_log(
+        db=db,
+        user_id=current_user.id,
+        action="CREATE",
+        entity_type="USER",
+        entity_id=str(user.id),
+        details=f"User {user.username} created",
     )
 
     return UserResponse(
