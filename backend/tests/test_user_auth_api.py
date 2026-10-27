@@ -129,3 +129,26 @@ def test_judge_cannot_create_user():
 
     finally:
         delete_test_user(judge_id)
+
+def test_auth_me_returns_current_user():
+    user_id, username = create_test_user("CLERK")
+
+    try:
+        token = create_access_token(
+            user_id=str(user_id),
+            role="CLERK",
+        )
+
+        response = client.get(
+            "/auth/me",
+            headers={
+                "Authorization": f"Bearer {token}",
+            },
+        )
+
+        assert response.status_code == 200
+        assert response.json()["username"] == username
+        assert response.json()["role"] == "CLERK"
+
+    finally:
+        delete_test_user(user_id)
