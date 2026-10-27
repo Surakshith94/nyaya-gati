@@ -16,6 +16,7 @@ from backend.app.schemas.timeline import (
     TimelinePredictionRequest,
     TimelinePredictionResponse,
 )
+from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.timeline_service import TimelinePredictionService
 
 
@@ -25,6 +26,7 @@ router = APIRouter(
 )
 
 timeline_service = TimelinePredictionService()
+audit_log_service = AuditLogService()
 
 
 @router.post(
@@ -75,6 +77,16 @@ def predict_timeline(
 
     db.add(timeline_prediction)
     db.commit()
+    db.refresh(timeline_prediction)
+
+    audit_log_service.create_log(
+        db=db,
+        user_id=current_user.id,
+        action="PREDICT",
+        entity_type="TIMELINE",
+        entity_id=str(timeline_prediction.id),
+        details=f"Timeline prediction generated for case {request.case_id}",
+    )
 
     return prediction
 
