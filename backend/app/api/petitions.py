@@ -115,7 +115,7 @@ def update_petition(
             detail="Petition not found",
         )
 
-    return petition_service.update_petition(
+    updated_petition = petition_service.update_petition(
         db=db,
         petition=petition,
         petition_type=request.petition_type,
@@ -124,6 +124,17 @@ def update_petition(
         status=request.status,
         rejection_reason=request.rejection_reason,
     )
+
+    audit_log_service.create_log(
+        db=db,
+        user_id=current_user.id,
+        action="UPDATE",
+        entity_type="PETITION",
+        entity_id=str(updated_petition.id),
+        details=f"Petition {updated_petition.petition_number} updated",
+    )
+
+    return updated_petition
 
 @router.post(
     "/{petition_id}/resubmit",
