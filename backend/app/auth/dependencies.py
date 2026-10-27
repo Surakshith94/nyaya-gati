@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from backend.app.auth.jwt import decode_access_token
 from backend.app.db.session import get_db
 from backend.app.models.user import User
+from uuid import UUID
 
 security = HTTPBearer()
 
@@ -26,6 +27,14 @@ def get_current_user(
     user_id = payload.get("sub")
 
     if not user_id:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid token payload",
+        )
+
+    try:
+        user_id = UUID(user_id)
+    except (ValueError, TypeError):
         raise HTTPException(
             status_code=401,
             detail="Invalid token payload",
