@@ -152,3 +152,31 @@ def test_auth_me_returns_current_user():
 
     finally:
         delete_test_user(user_id)
+
+def test_admin_can_list_users():
+    admin_id, admin_username = create_test_user("ADMIN")
+    clerk_id, clerk_username = create_test_user("CLERK")
+
+    try:
+        token = create_access_token(
+            user_id=str(admin_id),
+            role="ADMIN",
+        )
+
+        response = client.get(
+            "/users/",
+            headers={
+                "Authorization": f"Bearer {token}",
+            },
+        )
+
+        assert response.status_code == 200
+
+        usernames = [user["username"] for user in response.json()]
+
+        assert admin_username in usernames
+        assert clerk_username in usernames
+
+    finally:
+        delete_test_user(admin_id)
+        delete_test_user(clerk_id)
