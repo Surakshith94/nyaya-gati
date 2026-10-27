@@ -159,10 +159,21 @@ def resubmit_petition(
         )
 
     try:
-        return petition_service.resubmit_petition(
+        updated_petition = petition_service.resubmit_petition(
             db=db,
             petition=petition,
         )
+
+        audit_log_service.create_log(
+            db=db,
+            user_id=current_user.id,
+            action="RESUBMIT",
+            entity_type="PETITION",
+            entity_id=str(updated_petition.id),
+            details=f"Petition {updated_petition.petition_number} resubmitted",
+        )
+
+        return updated_petition
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
