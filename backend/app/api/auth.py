@@ -7,8 +7,11 @@ from backend.app.auth.password import verify_password
 from backend.app.db.session import get_db
 from backend.app.models.user import User
 from backend.app.schemas.auth import LoginRequest, LoginResponse
+from backend.app.services.audit_log_service import AuditLogService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+audit_log_service = AuditLogService()
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -43,6 +46,15 @@ def login(
     access_token = create_access_token(
         user_id=str(user.id),
         role=user.role,
+    )
+
+    audit_log_service.create_log(
+        db=db,
+        user_id=user.id,
+        action="LOGIN",
+        entity_type="USER",
+        entity_id=str(user.id),
+        details=f"User {user.username} logged in",
     )
 
     return LoginResponse(
