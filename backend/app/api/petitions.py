@@ -12,12 +12,14 @@ from backend.app.schemas.petition import (
     PetitionUpdateRequest,
 )
 from backend.app.schemas.rbac import Permission
+from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.petition_service import PetitionService
 
 
 router = APIRouter(prefix="/petitions", tags=["Petitions"])
 
 petition_service = PetitionService()
+audit_log_service = AuditLogService()
 
 
 @router.post("/", response_model=PetitionResponse)
@@ -28,7 +30,7 @@ def create_petition(
         require_permission(Permission.CREATE_CASE)
     ),
 ):
-    return petition_service.create_petition(
+    petition = petition_service.create_petition(
         db=db,
         case_id=request.case_id,
         petition_number=request.petition_number,
@@ -37,6 +39,16 @@ def create_petition(
         description=request.description,
     )
 
+    audit_log_service.create_log(
+        db=db,
+        user_id=current_user.id,
+        action="CREATE",
+        entity_type="PETITION",
+        entity_id=str(petition.id),
+        details=f"Petition {petition.petition_number} created",
+    )
+
+    return petition
 
 @router.get(
     "/case/{case_id}",
