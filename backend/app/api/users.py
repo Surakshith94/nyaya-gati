@@ -46,3 +46,22 @@ def create_user(
         role=user.role,
         is_active=user.is_active,
     )
+
+@router.get("/", response_model=list[UserResponse])
+def list_users(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.MANAGE_USERS)
+    ),
+):
+    users = user_service.list_users(db=db)
+
+    return [
+        UserResponse(
+            id=str(user.id),
+            username=user.username,
+            role=user.role,
+            is_active=user.is_active,
+        )
+        for user in users
+    ]

@@ -25,3 +25,11 @@ class UserService:
         db.refresh(user)
 
         return user
+
+
+    def list_users(self, db: Session) -> list[User]:
+        return (
+            db.query(User)
+            .order_by(User.username.asc())
+            .all()
+        )
