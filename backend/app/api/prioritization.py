@@ -7,6 +7,10 @@ from backend.app.schemas.prioritization import (
     CasePrioritizationResponse,
 )
 from backend.app.schemas.rbac import Permission
+from sqlalchemy.orm import Session
+
+from backend.app.db.session import get_db
+from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.prioritization_service import CasePrioritizationService
 
 
@@ -16,6 +20,7 @@ router = APIRouter(
 )
 
 prioritization_service = CasePrioritizationService()
+audit_log_service = AuditLogService()
 
 
 @router.post(
@@ -24,8 +29,19 @@ prioritization_service = CasePrioritizationService()
 )
 def prioritize_case(
     request: CasePrioritizationRequest,
+    db: Session = Depends(get_db),
     current_user: User = Depends(
         require_permission(Permission.SCORE_CASE)
     ),
 ):
-    return prioritization_service.prioritize(request)
+    result = prioritization_service.prioritize(request)
+
+    audit_log_service.create_log(
+        db=db,
+        user_id=current_user.id,
+        action="SCORE",
+        entity_type="CASE",
+        details="Case prioritization score generated",
+    )
+
+    return result
