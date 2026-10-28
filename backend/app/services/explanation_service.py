@@ -3,7 +3,10 @@ from backend.app.schemas.merit import MeritScoreRequest
 from backend.app.schemas.urgency import UrgencyScoreRequest
 from backend.app.services.merit_service import MeritScoringService
 from backend.app.services.urgency_service import UrgencyScoringService
+from sqlalchemy.orm import Session
 
+from backend.app.models.case import Case
+from backend.app.models.explanation import CaseExplanation
 
 class ExplanationService:
     def __init__(self):
@@ -91,3 +94,34 @@ class ExplanationService:
             "factors": factors,
             "summary": summary,
         }
+
+    def explain_case(
+        self,
+        db: Session,
+        case_id,
+        merit_request: MeritScoreRequest,
+        urgency_request: UrgencyScoreRequest,
+    ) -> CaseExplanation:
+        case = db.get(Case, case_id)
+
+        if case is None:
+            raise ValueError("Case not found")
+
+        result = self.explain(
+            merit_request,
+            urgency_request,
+        )
+
+        explanation = CaseExplanation(
+            case_id=case_id,
+            merit_score=result["merit_score"],
+            urgency_score=result["urgency_score"],
+            final_priority=result["final_priority"],
+            summary=result["summary"],
+        )
+
+        db.add(explanation)
+        db.commit()
+        db.refresh(explanation)
+
+        return explanation

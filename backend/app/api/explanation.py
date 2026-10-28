@@ -8,7 +8,9 @@ from backend.app.schemas.rbac import Permission
 from backend.app.schemas.urgency import UrgencyScoreRequest
 from backend.app.services.explanation_service import ExplanationService
 from sqlalchemy.orm import Session
+from uuid import UUID
 
+from fastapi import HTTPException
 from backend.app.db.session import get_db
 from backend.app.services.audit_log_service import AuditLogService
 
@@ -47,3 +49,28 @@ def explain_case(
     )
 
     return result
+
+@router.post(
+    "/cases/{case_id}/score",
+)
+def explain_case_for_case(
+    case_id: UUID,
+    merit_request: MeritScoreRequest,
+    urgency_request: UrgencyScoreRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.VIEW_EXPLANATION)
+    ),
+):
+    try:
+        return explanation_service.explain_case(
+            db,
+            case_id,
+            merit_request,
+            urgency_request,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=str(exc),
+        )
