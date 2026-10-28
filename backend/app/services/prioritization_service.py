@@ -1,3 +1,7 @@
+from sqlalchemy.orm import Session
+
+from backend.app.models.case import Case
+from backend.app.models.prioritization import CasePrioritization
 from backend.app.schemas.prioritization import CasePrioritizationRequest
 from backend.app.schemas.merit import MeritScoreRequest
 from backend.app.schemas.urgency import UrgencyScoreRequest
@@ -50,3 +54,31 @@ class CasePrioritizationService:
             "urgency_priority": urgency_result["priority"],
             "final_priority": final_priority,
         }
+
+    def prioritize_case(
+        self,
+        db: Session,
+        case_id,
+        request: CasePrioritizationRequest,
+    ) -> CasePrioritization:
+        case = db.get(Case, case_id)
+
+        if case is None:
+            raise ValueError("Case not found")
+
+        result = self.prioritize(request)
+
+        prioritization = CasePrioritization(
+            case_id=case_id,
+            merit_score=result["merit_score"],
+            urgency_score=result["urgency_score"],
+            merit_decision=result["merit_decision"],
+            urgency_priority=result["urgency_priority"],
+            final_priority=result["final_priority"],
+        )
+
+        db.add(prioritization)
+        db.commit()
+        db.refresh(prioritization)
+
+        return prioritization

@@ -7,7 +7,8 @@ from backend.app.auth.password import hash_password
 from backend.app.db.session import SessionLocal
 from backend.app.main import app
 from backend.app.models.user import User
-
+from backend.app.models.case import Case
+from backend.app.models.prioritization import CasePrioritization
 
 client = TestClient(app)
 
@@ -172,6 +173,92 @@ def test_clerk_cannot_prioritize_case():
 
         assert response.status_code == 403
         assert response.json()["detail"] == "Permission denied"
+
+    finally:
+        delete_test_user(user_id)
+
+
+def test_prioritization_case_persists_result():
+    user_id = create_test_judge()
+    db = SessionLocal()
+
+    case = Case(
+        case_number=f"PRIORITY-{uuid.uuid4()}",
+        title="Prioritization Test Case",
+        case_type="CIVIL",
+        category="TEST",
+    )
+
+    db.add(case)
+    db.commit()
+    db.refresh(case)
+
+    try:
+        response = client.post(
+            f"/prioritization/cases/{case.id}/score",
+            headers=get_auth_headers(user_id),
+            json={
+                "legal_relevance": 0.9,
+                "factual_clarity": 0.8,
+                "urgency": 0.7,
+                "public_interest": 0.6,
+                "procedural_completeness": 0.9,
+                "case_age_days": 1000,
+                "days_since_last_hearing": 90,
+                "hearing_count": 5,
+                "predicted_remaining_days": 200,
+            },
+        )
+
+        assert response.status_code == 200
+
+        data = response.json()
+
+        assert data["case_id"] == str(case.id)
+        assert "merit_score" in data
+        assert "urgency_score" in data
+        assert "final_priority" in data
+
+        saved = (
+            db.query(CasePrioritization)
+            .filter(CasePrioritization.case_id == case.id)
+            .first()
+        )
+
+        assert saved is not None
+        assert saved.final_priority == data["final_priority"]
+
+    finally:
+        if "saved" in locals() and saved:
+            db.delete(saved)
+
+        db.delete(case)
+        db.commit()
+        db.close()
+
+        delete_test_user(user_id)
+def test_prioritization_case_returns_404_for_missing_case():
+    user_id = create_test_judge()
+
+    try:
+        response = client.post(
+            "/prioritization/cases/00000000-0000-0000-0000-000000000000/score",
+            headers=get_auth_headers(user_id),
+            json={
+                "legal_relevance": 0.9,
+                "factual_clarity": 0.8,
+                "urgency": 0.7,
+                "public_interest": 0.6,
+                "procedural_completeness": 0.9,
+                "case_age_days": 1000,
+                "days_since_last_hearing": 90,
+                "hearing_count": 5,
+                "predicted_remaining_days": 200,
+            },
+        )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Case not found"
 
     finally:
         delete_test_user(user_id)

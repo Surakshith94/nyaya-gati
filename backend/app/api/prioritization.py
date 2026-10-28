@@ -3,9 +3,13 @@ from fastapi import APIRouter, Depends
 from backend.app.auth.permissions import require_permission
 from backend.app.models.user import User
 from backend.app.schemas.prioritization import (
+    CasePrioritizationRecordResponse,
     CasePrioritizationRequest,
     CasePrioritizationResponse,
 )
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
 from backend.app.schemas.rbac import Permission
 from sqlalchemy.orm import Session
 
@@ -45,3 +49,27 @@ def prioritize_case(
     )
 
     return result
+
+@router.post(
+    "/cases/{case_id}/score",
+    response_model=CasePrioritizationRecordResponse,
+)
+def prioritize_case_for_case(
+    case_id: UUID,
+    request: CasePrioritizationRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.SCORE_CASE)
+    ),
+):
+    try:
+        return prioritization_service.prioritize_case(
+            db,
+            case_id,
+            request,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=str(exc),
+        )

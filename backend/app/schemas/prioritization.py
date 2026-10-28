@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, Field
 
 
@@ -15,6 +17,15 @@ class CasePrioritizationRequest(BaseModel):
 
 
 class CasePrioritizationResponse(BaseModel):
+    merit_score: float
+    urgency_score: float
+    merit_decision: str
+    urgency_priority: str
+    final_priority: str
+
+
+class CasePrioritizationRecordResponse(BaseModel):
+    case_id: UUID
     merit_score: float
     urgency_score: float
     merit_decision: str
