@@ -1,3 +1,7 @@
+from sqlalchemy.orm import Session
+
+from backend.app.models.case import Case
+from backend.app.models.merit_score import MeritScore
 from backend.app.schemas.merit import MeritScoreRequest
 
 
@@ -33,3 +37,33 @@ class MeritScoringService:
             "merit_score": score,
             "decision": decision,
         }
+
+    def score_case(
+        self,
+        db: Session,
+        case_id,
+        request: MeritScoreRequest,
+    ) -> MeritScore:
+        case = db.get(Case, case_id)
+
+        if case is None:
+            raise ValueError("Case not found")
+
+        result = self.score(request)
+
+        merit_score = MeritScore(
+            case_id=case_id,
+            legal_relevance=request.legal_relevance,
+            factual_clarity=request.factual_clarity,
+            urgency=request.urgency,
+            public_interest=request.public_interest,
+            procedural_completeness=request.procedural_completeness,
+            merit_score=result["merit_score"],
+            decision=result["decision"],
+        )
+
+        db.add(merit_score)
+        db.commit()
+        db.refresh(merit_score)
+
+        return merit_score

@@ -7,7 +7,8 @@ from backend.app.auth.password import hash_password
 from backend.app.db.session import SessionLocal
 from backend.app.main import app
 from backend.app.models.user import User
-
+from backend.app.models.case import Case
+from backend.app.models.merit_score import MeritScore
 
 client = TestClient(app)
 
@@ -161,3 +162,77 @@ def test_timeline_requires_authentication(test_case):
     )
 
     assert response.status_code == 401
+
+def test_score_case_persists_merit_score():
+    user_id = create_test_judge()
+    db = SessionLocal()
+
+    case = Case(
+        case_number=f"MERIT-{uuid.uuid4()}",
+        title="Merit Test Case",
+        case_type="CIVIL",
+        category="TEST",
+    )
+
+    db.add(case)
+    db.commit()
+    db.refresh(case)
+
+    try:
+        response = client.post(
+            f"/merit/cases/{case.id}/score",
+            headers=get_auth_headers(user_id),
+            json={
+                "legal_relevance": 0.9,
+                "factual_clarity": 0.8,
+                "urgency": 0.7,
+                "public_interest": 0.6,
+                "procedural_completeness": 0.9,
+            },
+        )
+
+        assert response.status_code == 200
+
+        data = response.json()
+
+        assert data["case_id"] == str(case.id)
+        assert data["merit_score"] == 0.795
+        assert data["decision"] == "HIGH_MERIT"
+
+        saved = db.query(MeritScore).filter(
+            MeritScore.case_id == case.id
+        ).first()
+
+        assert saved is not None
+        assert saved.merit_score == 0.795
+        assert saved.decision == "HIGH_MERIT"
+
+    finally:
+        db.delete(case)
+        db.commit()
+        db.close()
+        delete_test_user(user_id)
+
+
+def test_score_case_returns_404_for_missing_case():
+    user_id = create_test_judge()
+
+    try:
+        response = client.post(
+            "/merit/cases/00000000-0000-0000-0000-000000000000/score",
+            headers=get_auth_headers(user_id),
+            json={
+                "legal_relevance": 0.9,
+                "factual_clarity": 0.8,
+                "urgency": 0.7,
+                "public_interest": 0.6,
+                "procedural_completeness": 0.9,
+            },
+        )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Case not found"
+
+    finally:
+        delete_test_user(user_id)
+   
