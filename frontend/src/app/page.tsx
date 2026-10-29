@@ -39,6 +39,17 @@ export default function Home() {
     status: "PENDING",
   });
 
+  const [editingCase, setEditingCase] = useState<any | null>(null);
+
+  const [updatedCase, setUpdatedCase] = useState({
+    title: "",
+    case_type: "CIVIL",
+    category: "",
+    description: "",
+    filing_date: "",
+    status: "PENDING",
+  });
+
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
@@ -164,6 +175,49 @@ export default function Home() {
 
       setSelectedCase(data);
       setMessage("");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function updateCase(event: FormEvent) {
+    event.preventDefault();
+
+    const token = localStorage.getItem("access_token");
+
+    if (!token || !editingCase) {
+      return;
+    }
+
+    setMessage("Updating case...");
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/cases/${editingCase.id}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(updatedCase),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Failed to update case");
+        return;
+      }
+
+      setMessage("Case updated successfully");
+
+      setEditingCase(null);
+
+      await loadCases();
+
+      await loadCaseDetails(data.id);
     } catch {
       setMessage("Cannot connect to backend");
     }
@@ -386,6 +440,126 @@ export default function Home() {
                     ))
                   )}
                 </div>
+              </div>
+            )}
+
+            <button
+              onClick={() => {
+                setEditingCase(selectedCase);
+
+                setUpdatedCase({
+                  title: selectedCase.title,
+                  case_type: selectedCase.case_type,
+                  category: selectedCase.category,
+                  description: selectedCase.description,
+                  filing_date: selectedCase.filing_date,
+                  status: selectedCase.status,
+                });
+              }}
+              className="ml-3 rounded bg-blue-600 px-5 py-3 text-white"
+            >
+              Edit Case
+            </button>
+
+            {editingCase && (
+              <div className="mt-6 rounded-lg border bg-gray-50 p-6">
+                <h2 className="text-xl font-bold">Edit Case</h2>
+
+                <form onSubmit={updateCase} className="mt-4 space-y-4">
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Title"
+                    value={updatedCase.title}
+                    onChange={(event) =>
+                      setUpdatedCase({
+                        ...updatedCase,
+                        title: event.target.value,
+                      })
+                    }
+                  />
+
+                  <select
+                    className="w-full rounded border p-3"
+                    value={updatedCase.case_type}
+                    onChange={(event) =>
+                      setUpdatedCase({
+                        ...updatedCase,
+                        case_type: event.target.value,
+                      })
+                    }
+                  >
+                    <option value="CIVIL">CIVIL</option>
+                    <option value="CRIMINAL">CRIMINAL</option>
+                  </select>
+
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Category"
+                    value={updatedCase.category}
+                    onChange={(event) =>
+                      setUpdatedCase({
+                        ...updatedCase,
+                        category: event.target.value,
+                      })
+                    }
+                  />
+
+                  <textarea
+                    className="w-full rounded border p-3"
+                    placeholder="Description"
+                    value={updatedCase.description}
+                    onChange={(event) =>
+                      setUpdatedCase({
+                        ...updatedCase,
+                        description: event.target.value,
+                      })
+                    }
+                  />
+
+                  <input
+                    type="date"
+                    className="w-full rounded border p-3"
+                    value={updatedCase.filing_date}
+                    onChange={(event) =>
+                      setUpdatedCase({
+                        ...updatedCase,
+                        filing_date: event.target.value,
+                      })
+                    }
+                  />
+
+                  <select
+                    className="w-full rounded border p-3"
+                    value={updatedCase.status}
+                    onChange={(event) =>
+                      setUpdatedCase({
+                        ...updatedCase,
+                        status: event.target.value,
+                      })
+                    }
+                  >
+                    <option value="PENDING">PENDING</option>
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="DISPOSED">DISPOSED</option>
+                  </select>
+
+                  <div className="flex gap-3">
+                    <button
+                      type="submit"
+                      className="rounded bg-black px-5 py-3 text-white"
+                    >
+                      Save Changes
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setEditingCase(null)}
+                      className="rounded bg-gray-500 px-5 py-3 text-white"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
               </div>
             )}
 
