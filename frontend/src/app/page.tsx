@@ -27,6 +27,17 @@ export default function Home() {
   const [cases, setCases] = useState<any[]>([]);
   const [selectedCase, setSelectedCase] = useState<any | null>(null);
   const [caseHistory, setCaseHistory] = useState<any | null>(null);
+  const [showCreateCase, setShowCreateCase] = useState(false);
+
+  const [newCase, setNewCase] = useState({
+    case_number: "",
+    title: "",
+    case_type: "CIVIL",
+    category: "",
+    description: "",
+    filing_date: "",
+    status: "PENDING",
+  });
 
   useEffect(() => {
     const token = localStorage.getItem("access_token");
@@ -191,6 +202,54 @@ export default function Home() {
     }
   }
 
+  async function createCase(event: FormEvent) {
+    event.preventDefault();
+
+    const token = localStorage.getItem("access_token");
+
+    if (!token) {
+      return;
+    }
+
+    setMessage("Creating case...");
+
+    try {
+      const response = await fetch("http://localhost:8000/cases/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(newCase),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Failed to create case");
+        return;
+      }
+
+      setMessage("Case created successfully");
+
+      setShowCreateCase(false);
+
+      setNewCase({
+        case_number: "",
+        title: "",
+        case_type: "CIVIL",
+        category: "",
+        description: "",
+        filing_date: "",
+        status: "PENDING",
+      });
+
+      await loadCases();
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
   function closeCaseDetails() {
     setSelectedCase(null);
     setCaseHistory(null);
@@ -333,6 +392,15 @@ export default function Home() {
             {/* Available Actions */}
             <h2 className="mt-8 text-xl font-semibold">Available Actions</h2>
 
+            {(role === "ADMIN" || role === "CLERK" || role === "REGISTRAR") && (
+              <button
+                onClick={() => setShowCreateCase(!showCreateCase)}
+                className="ml-3 rounded bg-black px-5 py-3 text-white"
+              >
+                {showCreateCase ? "Cancel" : "Create Case"}
+              </button>
+            )}
+
             {/* View Cases */}
             <button
               onClick={loadCases}
@@ -340,6 +408,117 @@ export default function Home() {
             >
               View Cases
             </button>
+
+            {showCreateCase && (
+              <form
+                onSubmit={createCase}
+                className="mt-6 rounded-lg border bg-gray-50 p-6"
+              >
+                <h2 className="text-xl font-bold">Create New Case</h2>
+
+                <input
+                  className="mt-4 w-full rounded border p-3"
+                  placeholder="Case Number"
+                  value={newCase.case_number}
+                  onChange={(event) =>
+                    setNewCase({
+                      ...newCase,
+                      case_number: event.target.value,
+                    })
+                  }
+                  required
+                />
+
+                <input
+                  className="mt-4 w-full rounded border p-3"
+                  placeholder="Case Title"
+                  value={newCase.title}
+                  onChange={(event) =>
+                    setNewCase({
+                      ...newCase,
+                      title: event.target.value,
+                    })
+                  }
+                  required
+                />
+
+                <select
+                  className="mt-4 w-full rounded border p-3"
+                  value={newCase.case_type}
+                  onChange={(event) =>
+                    setNewCase({
+                      ...newCase,
+                      case_type: event.target.value,
+                    })
+                  }
+                >
+                  <option value="CIVIL">CIVIL</option>
+                  <option value="CRIMINAL">CRIMINAL</option>
+                </select>
+
+                <input
+                  className="mt-4 w-full rounded border p-3"
+                  placeholder="Category"
+                  value={newCase.category}
+                  onChange={(event) =>
+                    setNewCase({
+                      ...newCase,
+                      category: event.target.value,
+                    })
+                  }
+                  required
+                />
+
+                <textarea
+                  className="mt-4 w-full rounded border p-3"
+                  placeholder="Description"
+                  rows={4}
+                  value={newCase.description}
+                  onChange={(event) =>
+                    setNewCase({
+                      ...newCase,
+                      description: event.target.value,
+                    })
+                  }
+                  required
+                />
+
+                <input
+                  className="mt-4 w-full rounded border p-3"
+                  type="date"
+                  value={newCase.filing_date}
+                  onChange={(event) =>
+                    setNewCase({
+                      ...newCase,
+                      filing_date: event.target.value,
+                    })
+                  }
+                  required
+                />
+
+                <select
+                  className="mt-4 w-full rounded border p-3"
+                  value={newCase.status}
+                  onChange={(event) =>
+                    setNewCase({
+                      ...newCase,
+                      status: event.target.value,
+                    })
+                  }
+                >
+                  <option value="PENDING">PENDING</option>
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="DISPOSED">DISPOSED</option>
+                </select>
+
+                <button
+                  type="submit"
+                  className="mt-6 rounded bg-black px-5 py-3 text-white"
+                >
+                  Save Case
+                </button>
+              </form>
+            )}
 
             {/* Message */}
             {message && <p className="mt-4 text-sm text-gray-600">{message}</p>}
