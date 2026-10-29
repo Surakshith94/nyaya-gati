@@ -50,6 +50,16 @@ export default function Home() {
     status: "PENDING",
   });
 
+  const [showCreateHearing, setShowCreateHearing] = useState(false);
+
+  const [newHearing, setNewHearing] = useState({
+    hearing_date: "",
+    hearing_type: "",
+    status: "SCHEDULED",
+    outcome: "",
+    notes: "",
+  });
+
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
@@ -218,6 +228,55 @@ export default function Home() {
       await loadCases();
 
       await loadCaseDetails(data.id);
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function createHearing(event: FormEvent) {
+    event.preventDefault();
+
+    const token = localStorage.getItem("access_token");
+
+    if (!token || !selectedCase) {
+      return;
+    }
+
+    setMessage("Creating hearing...");
+
+    try {
+      const response = await fetch("http://localhost:8000/hearings/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          case_id: selectedCase.id,
+          ...newHearing,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Failed to create hearing");
+        return;
+      }
+
+      setMessage("Hearing created successfully");
+
+      setShowCreateHearing(false);
+
+      setNewHearing({
+        hearing_date: "",
+        hearing_type: "",
+        status: "SCHEDULED",
+        outcome: "",
+        notes: "",
+      });
+
+      await loadCaseHistory(selectedCase.id);
     } catch {
       setMessage("Cannot connect to backend");
     }
@@ -440,6 +499,102 @@ export default function Home() {
                     ))
                   )}
                 </div>
+              </div>
+            )}
+
+            <button
+              onClick={() => setShowCreateHearing(true)}
+              className="ml-3 rounded bg-blue-600 px-5 py-3 text-white"
+            >
+              Add Hearing
+            </button>
+
+            {showCreateHearing && selectedCase && (
+              <div className="mt-6 rounded-lg border bg-gray-50 p-6">
+                <h2 className="text-xl font-bold">Add Hearing</h2>
+
+                <form onSubmit={createHearing} className="mt-4 space-y-4">
+                  <input
+                    type="date"
+                    className="w-full rounded border p-3"
+                    value={newHearing.hearing_date}
+                    onChange={(event) =>
+                      setNewHearing({
+                        ...newHearing,
+                        hearing_date: event.target.value,
+                      })
+                    }
+                  />
+
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Hearing Type"
+                    value={newHearing.hearing_type}
+                    onChange={(event) =>
+                      setNewHearing({
+                        ...newHearing,
+                        hearing_type: event.target.value,
+                      })
+                    }
+                  />
+
+                  <select
+                    className="w-full rounded border p-3"
+                    value={newHearing.status}
+                    onChange={(event) =>
+                      setNewHearing({
+                        ...newHearing,
+                        status: event.target.value,
+                      })
+                    }
+                  >
+                    <option value="SCHEDULED">SCHEDULED</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                    <option value="ADJOURNED">ADJOURNED</option>
+                    <option value="CANCELLED">CANCELLED</option>
+                  </select>
+
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Outcome"
+                    value={newHearing.outcome}
+                    onChange={(event) =>
+                      setNewHearing({
+                        ...newHearing,
+                        outcome: event.target.value,
+                      })
+                    }
+                  />
+
+                  <textarea
+                    className="w-full rounded border p-3"
+                    placeholder="Notes"
+                    value={newHearing.notes}
+                    onChange={(event) =>
+                      setNewHearing({
+                        ...newHearing,
+                        notes: event.target.value,
+                      })
+                    }
+                  />
+
+                  <div className="flex gap-3">
+                    <button
+                      type="submit"
+                      className="rounded bg-black px-5 py-3 text-white"
+                    >
+                      Save Hearing
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateHearing(false)}
+                      className="rounded bg-gray-500 px-5 py-3 text-white"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
               </div>
             )}
 
