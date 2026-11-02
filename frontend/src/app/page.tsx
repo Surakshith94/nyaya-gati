@@ -81,6 +81,8 @@ export default function Home() {
 
   const [petitions, setPetitions] = useState<any[]>([]);
 
+  const [selectedPetition, setSelectedPetition] = useState<any | null>(null);
+
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
@@ -373,6 +375,37 @@ export default function Home() {
       const data = await response.json();
 
       setPetitions(data);
+      setMessage("");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function loadPetitionDetails(petitionId: string) {
+    const token = localStorage.getItem("access_token");
+
+    if (!token) return;
+
+    setMessage("Loading petition details...");
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/petitions/${petitionId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Failed to load petition");
+        return;
+      }
+
+      setSelectedPetition(data);
       setMessage("");
     } catch {
       setMessage("Cannot connect to backend");
@@ -1051,8 +1084,12 @@ export default function Home() {
                 <div className="mt-4 space-y-4">
                   {petitions.map((petition) => (
                     <div key={petition.id} className="rounded-lg border p-4">
-                      <h3 className="font-bold">{petition.petition_number}</h3>
-
+                      <button
+                        onClick={() => loadPetitionDetails(petition.id)}
+                        className="font-bold text-blue-700 underline"
+                      >
+                        {petition.petition_number}
+                      </button>
                       <p>
                         <strong>Title:</strong> {petition.title}
                       </p>
@@ -1081,6 +1118,62 @@ export default function Home() {
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {selectedPetition && (
+              <div className="mt-6 rounded-lg border bg-gray-50 p-6">
+                <h2 className="text-xl font-bold">Petition Details</h2>
+
+                <div className="mt-4 space-y-2">
+                  <p>
+                    <strong>Petition Number:</strong>{" "}
+                    {selectedPetition.petition_number}
+                  </p>
+
+                  <p>
+                    <strong>Title:</strong> {selectedPetition.title}
+                  </p>
+
+                  <p>
+                    <strong>Type:</strong> {selectedPetition.petition_type}
+                  </p>
+
+                  <p>
+                    <strong>Description:</strong> {selectedPetition.description}
+                  </p>
+
+                  <p>
+                    <strong>Status:</strong> {selectedPetition.status}
+                  </p>
+
+                  <p>
+                    <strong>Rejection Reason:</strong>{" "}
+                    {selectedPetition.rejection_reason || "None"}
+                  </p>
+
+                  <p>
+                    <strong>Resubmission Count:</strong>{" "}
+                    {selectedPetition.resubmission_count}
+                  </p>
+
+                  <p>
+                    <strong>Created:</strong>{" "}
+                    {new Date(selectedPetition.created_at).toLocaleString()}
+                  </p>
+
+                  <p>
+                    <strong>Last Updated:</strong>{" "}
+                    {new Date(selectedPetition.updated_at).toLocaleString()}
+                  </p>
+                </div>
+
+                <button
+                  onClick={() => setSelectedPetition(null)}
+                  className="mt-5 rounded bg-gray-600 px-5 py-2 text-white"
+                >
+                  Close Details
+                </button>
               </div>
             )}
 
