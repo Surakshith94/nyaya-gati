@@ -487,6 +487,45 @@ export default function Home() {
     }
   }
 
+  async function resubmitPetition() {
+    const token = localStorage.getItem("access_token");
+
+    if (!token || !selectedPetition) {
+      return;
+    }
+
+    setMessage("Resubmitting petition...");
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/petitions/${selectedPetition.id}/resubmit`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Failed to resubmit petition");
+        return;
+      }
+
+      setSelectedPetition(data);
+
+      setPetitions((previous) =>
+        previous.map((petition) => (petition.id === data.id ? data : petition)),
+      );
+
+      setMessage("Petition resubmitted successfully");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
   async function createCase(event: FormEvent) {
     event.preventDefault();
 
@@ -1174,6 +1213,16 @@ export default function Home() {
                 >
                   Close Details
                 </button>
+
+                {String(selectedPetition.status).toUpperCase() === "REJECTED" &&
+                  Number(selectedPetition.resubmission_count) < 2 && (
+                    <button
+                      onClick={resubmitPetition}
+                      className="ml-3 rounded bg-blue-600 px-5 py-2 text-white"
+                    >
+                      Resubmit Petition
+                    </button>
+                  )}
               </div>
             )}
 
