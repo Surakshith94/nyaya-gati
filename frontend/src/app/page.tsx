@@ -79,6 +79,8 @@ export default function Home() {
     description: "",
   });
 
+  const [petitions, setPetitions] = useState<any[]>([]);
+
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
@@ -341,6 +343,37 @@ export default function Home() {
         title: "",
         description: "",
       });
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function loadPetitions(caseId: string) {
+    const token = localStorage.getItem("access_token");
+
+    if (!token) return;
+
+    setMessage("Loading petitions...");
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/petitions/case/${caseId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        setMessage("Failed to load petitions");
+        return;
+      }
+
+      const data = await response.json();
+
+      setPetitions(data);
+      setMessage("");
     } catch {
       setMessage("Cannot connect to backend");
     }
@@ -710,6 +743,13 @@ export default function Home() {
               Add Petition
             </button>
 
+            <button
+              onClick={() => loadPetitions(selectedCase.id)}
+              className="ml-3 rounded bg-purple-700 px-5 py-3 text-white"
+            >
+              View Petitions
+            </button>
+
             {showCreateHearing && selectedCase && (
               <div className="mt-6 rounded-lg border bg-gray-50 p-6">
                 <h2 className="text-xl font-bold">Add Hearing</h2>
@@ -1001,6 +1041,46 @@ export default function Home() {
                     </button>
                   </div>
                 </form>
+              </div>
+            )}
+
+            {petitions.length > 0 && (
+              <div className="mt-6 rounded-lg border bg-white p-6">
+                <h2 className="text-xl font-bold">Petitions</h2>
+
+                <div className="mt-4 space-y-4">
+                  {petitions.map((petition) => (
+                    <div key={petition.id} className="rounded-lg border p-4">
+                      <h3 className="font-bold">{petition.petition_number}</h3>
+
+                      <p>
+                        <strong>Title:</strong> {petition.title}
+                      </p>
+
+                      <p>
+                        <strong>Type:</strong> {petition.petition_type}
+                      </p>
+
+                      <p>
+                        <strong>Description:</strong> {petition.description}
+                      </p>
+
+                      <p>
+                        <strong>Status:</strong> {petition.status}
+                      </p>
+
+                      <p>
+                        <strong>Rejection Reason:</strong>{" "}
+                        {petition.rejection_reason || "None"}
+                      </p>
+
+                      <p>
+                        <strong>Resubmissions:</strong>{" "}
+                        {petition.resubmission_count}
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
