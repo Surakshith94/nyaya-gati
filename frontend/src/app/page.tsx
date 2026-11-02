@@ -91,6 +91,24 @@ export default function Home() {
   });
   const [showMeritForm, setShowMeritForm] = useState(false);
 
+  const [showPrioritizationForm, setShowPrioritizationForm] = useState(false);
+
+  const [prioritizationInput, setPrioritizationInput] = useState({
+    legal_relevance: "1",
+    factual_clarity: "1",
+    urgency: "1",
+    public_interest: "1",
+    procedural_completeness: "1",
+    case_age_days: "0",
+    days_since_last_hearing: "0",
+    hearing_count: "0",
+    predicted_remaining_days: "0",
+  });
+
+  const [prioritizationResult, setPrioritizationResult] = useState<any | null>(
+    null,
+  );
+
   const [meritInput, setMeritInput] = useState({
     legal_relevance: "0.9",
     factual_clarity: "0.8",
@@ -308,6 +326,50 @@ export default function Home() {
       setMeritResult(data);
       setShowMeritForm(false);
       setMessage("Merit score calculated successfully");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function calculatePrioritization(event: FormEvent) {
+    event.preventDefault();
+
+    const token = localStorage.getItem("access_token");
+
+    if (!token || !selectedCase) return;
+
+    setMessage("Calculating case prioritization...");
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/prioritization/cases/${selectedCase.id}/score`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(
+            Object.fromEntries(
+              Object.entries(prioritizationInput).map(([key, value]) => [
+                key,
+                Number(value),
+              ]),
+            ),
+          ),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Prioritization calculation failed");
+        return;
+      }
+
+      setPrioritizationResult(data);
+      setShowPrioritizationForm(false);
+      setMessage("Case prioritization calculated successfully");
     } catch {
       setMessage("Cannot connect to backend");
     }
@@ -776,6 +838,12 @@ export default function Home() {
                     Calculate Merit Score
                   </button>
                 )}
+                <button
+                  onClick={() => setShowPrioritizationForm(true)}
+                  className="ml-3 rounded bg-orange-600 px-5 py-3 text-white"
+                >
+                  Calculate Prioritization
+                </button>
               </div>
             )}
             {showCreatePetition && selectedCase && (
@@ -942,6 +1010,59 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setShowMeritForm(false)}
+                      className="rounded bg-gray-500 px-5 py-3 text-white"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {showPrioritizationForm && selectedCase && (
+              <div className="mt-6 rounded-lg border bg-gray-50 p-6">
+                <h2 className="text-xl font-bold">Case Prioritization</h2>
+
+                <form
+                  onSubmit={calculatePrioritization}
+                  className="mt-4 space-y-4"
+                >
+                  {Object.entries(prioritizationInput).map(([key, value]) => (
+                    <div key={key}>
+                      <label className="mb-1 block font-medium">
+                        {key
+                          .replaceAll("_", " ")
+                          .replace(/\b\w/g, (c) => c.toUpperCase())}
+                      </label>
+
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        required
+                        className="w-full rounded border p-3"
+                        value={value}
+                        onChange={(event) =>
+                          setPrioritizationInput({
+                            ...prioritizationInput,
+                            [key]: event.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                  ))}
+
+                  <div className="flex gap-3">
+                    <button
+                      type="submit"
+                      className="rounded bg-black px-5 py-3 text-white"
+                    >
+                      Calculate Priority
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowPrioritizationForm(false)}
                       className="rounded bg-gray-500 px-5 py-3 text-white"
                     >
                       Cancel
@@ -1154,6 +1275,41 @@ export default function Home() {
                 <p className="mt-2 text-sm text-gray-500">
                   Record ID: {meritResult.id}
                 </p>
+              </div>
+            )}
+            {prioritizationResult && (
+              <div className="mt-6 rounded-lg border bg-white p-6">
+                <h2 className="text-xl font-bold">Prioritization Result</h2>
+
+                <div className="mt-4 space-y-3">
+                  <p>
+                    <strong>Merit Score:</strong>{" "}
+                    {Number(prioritizationResult.merit_score).toFixed(3)}
+                  </p>
+
+                  <p>
+                    <strong>Urgency Score:</strong>{" "}
+                    {Number(prioritizationResult.urgency_score).toFixed(3)}
+                  </p>
+
+                  <p>
+                    <strong>Merit Decision:</strong>{" "}
+                    {prioritizationResult.merit_decision}
+                  </p>
+
+                  <p>
+                    <strong>Urgency Priority:</strong>{" "}
+                    {prioritizationResult.urgency_priority}
+                  </p>
+
+                  <p className="text-xl font-bold">
+                    Final Priority: {prioritizationResult.final_priority}
+                  </p>
+
+                  <p className="break-all text-sm text-gray-500">
+                    Case ID: {prioritizationResult.case_id}
+                  </p>
+                </div>
               </div>
             )}
 
