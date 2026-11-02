@@ -60,6 +60,16 @@ export default function Home() {
     notes: "",
   });
 
+  const [editingHearing, setEditingHearing] = useState<any | null>(null);
+
+  const [updatedHearing, setUpdatedHearing] = useState({
+    hearing_date: "",
+    hearing_type: "",
+    status: "",
+    outcome: "",
+    notes: "",
+  });
+
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
@@ -282,6 +292,48 @@ export default function Home() {
     }
   }
 
+  async function updateHearing(event: FormEvent) {
+    event.preventDefault();
+
+    const token = localStorage.getItem("access_token");
+
+    if (!token || !editingHearing || !selectedCase) {
+      return;
+    }
+
+    const caseId = selectedCase.id;
+
+    setMessage("Updating hearing...");
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/hearings/${editingHearing.hearing_id}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(updatedHearing),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Failed to update hearing");
+        return;
+      }
+
+      setMessage("Hearing updated successfully");
+      setEditingHearing(null);
+
+      await loadCaseHistory(caseId);
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
   async function loadCaseHistory(caseId: string) {
     const token = localStorage.getItem("access_token");
 
@@ -495,6 +547,22 @@ export default function Home() {
                         <p>
                           <strong>Notes:</strong> {hearing.notes || "No notes"}
                         </p>
+                        <button
+                          onClick={() => {
+                            setEditingHearing(hearing);
+
+                            setUpdatedHearing({
+                              hearing_date: hearing.hearing_date,
+                              hearing_type: hearing.hearing_type,
+                              status: hearing.status,
+                              outcome: hearing.outcome || "",
+                              notes: hearing.notes || "",
+                            });
+                          }}
+                          className="mt-3 rounded bg-blue-600 px-4 py-2 text-white"
+                        >
+                          Edit Hearing
+                        </button>
                       </div>
                     ))
                   )}
@@ -709,6 +777,91 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setEditingCase(null)}
+                      className="rounded bg-gray-500 px-5 py-3 text-white"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {editingHearing && (
+              <div className="mt-6 rounded-lg border bg-gray-50 p-6">
+                <h2 className="text-xl font-bold">Edit Hearing</h2>
+
+                <form onSubmit={updateHearing} className="mt-4 space-y-4">
+                  <input
+                    type="date"
+                    className="w-full rounded border p-3"
+                    value={updatedHearing.hearing_date}
+                    onChange={(event) =>
+                      setUpdatedHearing({
+                        ...updatedHearing,
+                        hearing_date: event.target.value,
+                      })
+                    }
+                  />
+
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Hearing Type"
+                    value={updatedHearing.hearing_type}
+                    onChange={(event) =>
+                      setUpdatedHearing({
+                        ...updatedHearing,
+                        hearing_type: event.target.value,
+                      })
+                    }
+                  />
+
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Status"
+                    value={updatedHearing.status}
+                    onChange={(event) =>
+                      setUpdatedHearing({
+                        ...updatedHearing,
+                        status: event.target.value,
+                      })
+                    }
+                  />
+
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Outcome"
+                    value={updatedHearing.outcome}
+                    onChange={(event) =>
+                      setUpdatedHearing({
+                        ...updatedHearing,
+                        outcome: event.target.value,
+                      })
+                    }
+                  />
+
+                  <textarea
+                    className="w-full rounded border p-3"
+                    placeholder="Notes"
+                    value={updatedHearing.notes}
+                    onChange={(event) =>
+                      setUpdatedHearing({
+                        ...updatedHearing,
+                        notes: event.target.value,
+                      })
+                    }
+                  />
+
+                  <div className="flex gap-3">
+                    <button
+                      type="submit"
+                      className="rounded bg-black px-5 py-3 text-white"
+                    >
+                      Save Changes
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setEditingHearing(null)}
                       className="rounded bg-gray-500 px-5 py-3 text-white"
                     >
                       Cancel
