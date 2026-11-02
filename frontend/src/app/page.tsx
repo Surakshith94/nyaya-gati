@@ -83,6 +83,14 @@ export default function Home() {
 
   const [selectedPetition, setSelectedPetition] = useState<any | null>(null);
 
+  const [showFairness, setShowFairness] = useState(false);
+
+  const [fairnessInput, setFairnessInput] = useState({
+    protected_positive_rate: "0.75",
+    reference_positive_rate: "1.0",
+  });
+
+  const [fairnessResult, setFairnessResult] = useState<any | null>(null);
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
@@ -208,6 +216,46 @@ export default function Home() {
 
       setSelectedCase(data);
       setMessage("");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function runFairnessAudit(event: FormEvent) {
+    event.preventDefault();
+
+    const token = localStorage.getItem("access_token");
+
+    if (!token) return;
+
+    setMessage("Running fairness audit...");
+
+    try {
+      const response = await fetch("http://localhost:8000/fairness/audit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          protected_positive_rate: Number(
+            fairnessInput.protected_positive_rate,
+          ),
+          reference_positive_rate: Number(
+            fairnessInput.reference_positive_rate,
+          ),
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Fairness audit failed");
+        return;
+      }
+
+      setFairnessResult(data);
+      setMessage("Fairness audit completed");
     } catch {
       setMessage("Cannot connect to backend");
     }
@@ -1242,6 +1290,71 @@ export default function Home() {
               </button>
             )}
 
+            {showFairness && (
+              <div className="mt-6 rounded-lg border bg-white p-6">
+                <h2 className="text-xl font-bold">Fairness Audit Dashboard</h2>
+
+                <form onSubmit={runFairnessAudit} className="mt-4 space-y-4">
+                  <input
+                    type="number"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    required
+                    className="w-full rounded border p-3"
+                    placeholder="Protected Positive Rate"
+                    value={fairnessInput.protected_positive_rate}
+                    onChange={(event) =>
+                      setFairnessInput({
+                        ...fairnessInput,
+                        protected_positive_rate: event.target.value,
+                      })
+                    }
+                  />
+
+                  <input
+                    type="number"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    required
+                    className="w-full rounded border p-3"
+                    placeholder="Reference Positive Rate"
+                    value={fairnessInput.reference_positive_rate}
+                    onChange={(event) =>
+                      setFairnessInput({
+                        ...fairnessInput,
+                        reference_positive_rate: event.target.value,
+                      })
+                    }
+                  />
+
+                  <button
+                    type="submit"
+                    className="rounded bg-black px-5 py-3 text-white"
+                  >
+                    Run Fairness Audit
+                  </button>
+                </form>
+
+                {fairnessResult && (
+                  <div className="mt-6 rounded-lg border p-5">
+                    <p className="text-gray-600">Disparate Impact Ratio</p>
+
+                    <h3 className="mt-2 text-3xl font-bold">
+                      {fairnessResult.disparate_impact.toFixed(2)}
+                    </h3>
+
+                    <p className="mt-3 font-semibold">
+                      {fairnessResult.alert
+                        ? "Fairness Alert: Ratio below 0.80"
+                        : "No Fairness Alert"}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* View Cases */}
             <button
               onClick={loadCases}
@@ -1249,6 +1362,15 @@ export default function Home() {
             >
               View Cases
             </button>
+
+            {role === "ADMIN" && (
+              <button
+                onClick={() => setShowFairness(!showFairness)}
+                className="ml-3 rounded bg-purple-700 px-5 py-3 text-white"
+              >
+                Fairness Audit
+              </button>
+            )}
 
             {showCreateCase && (
               <form
