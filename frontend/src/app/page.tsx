@@ -89,14 +89,23 @@ export default function Home() {
     protected_positive_rate: "0.75",
     reference_positive_rate: "1.0",
   });
+  const [showMeritForm, setShowMeritForm] = useState(false);
+
+  const [meritInput, setMeritInput] = useState({
+    legal_relevance: "0.9",
+    factual_clarity: "0.8",
+    urgency: "0.7",
+    public_interest: "0.6",
+    procedural_completeness: "0.9",
+  });
+
+  const [meritResult, setMeritResult] = useState<any | null>(null);
 
   const [fairnessResult, setFairnessResult] = useState<any | null>(null);
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     fetch("http://localhost:8000/auth/me", {
       headers: {
@@ -256,6 +265,49 @@ export default function Home() {
 
       setFairnessResult(data);
       setMessage("Fairness audit completed");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function calculateMerit(event: FormEvent) {
+    event.preventDefault();
+
+    const token = localStorage.getItem("access_token");
+
+    if (!token || !selectedCase) return;
+
+    setMessage("Calculating merit score...");
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/merit/cases/${selectedCase.id}/score`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            legal_relevance: Number(meritInput.legal_relevance),
+            factual_clarity: Number(meritInput.factual_clarity),
+            urgency: Number(meritInput.urgency),
+            public_interest: Number(meritInput.public_interest),
+            procedural_completeness: Number(meritInput.procedural_completeness),
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Merit calculation failed");
+        return;
+      }
+
+      setMeritResult(data);
+      setShowMeritForm(false);
+      setMessage("Merit score calculated successfully");
     } catch {
       setMessage("Cannot connect to backend");
     }
@@ -716,6 +768,14 @@ export default function Home() {
                 >
                   View Case History
                 </button>
+                {["ADMIN", "JUDGE", "REGISTRAR"].includes(role) && (
+                  <button
+                    onClick={() => setShowMeritForm(true)}
+                    className="ml-3 rounded bg-green-700 px-5 py-3 text-white"
+                  >
+                    Calculate Merit Score
+                  </button>
+                )}
               </div>
             )}
             {showCreatePetition && selectedCase && (
@@ -782,6 +842,106 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setShowCreatePetition(false)}
+                      className="rounded bg-gray-500 px-5 py-3 text-white"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+            {showMeritForm && selectedCase && (
+              <div className="mt-6 rounded-lg border bg-gray-50 p-6">
+                <h2 className="text-xl font-bold">Merit Scoring</h2>
+
+                <form onSubmit={calculateMerit} className="mt-4 space-y-4">
+                  {Object.entries(meritInput).map(([key, value]) => (
+                    <div key={key}>
+                      <label className="mb-1 block font-medium">
+                        {key
+                          .replaceAll("_", " ")
+                          .replace(/\b\w/g, (c) => c.toUpperCase())}
+                      </label>
+
+                      <input
+                        type="number"
+                        min="0"
+                        max="1"
+                        step="0.01"
+                        required
+                        className="w-full rounded border p-3"
+                        value={value}
+                        onChange={(event) =>
+                          setMeritInput({
+                            ...meritInput,
+                            [key]: event.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                  ))}
+
+                  <div className="flex gap-3">
+                    <button
+                      type="submit"
+                      className="rounded bg-black px-5 py-3 text-white"
+                    >
+                      Calculate Score
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowMeritForm(false)}
+                      className="rounded bg-gray-500 px-5 py-3 text-white"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+            {showMeritForm && selectedCase && (
+              <div className="mt-6 rounded-lg border bg-gray-50 p-6">
+                <h2 className="text-xl font-bold">Merit Scoring</h2>
+
+                <form onSubmit={calculateMerit} className="mt-4 space-y-4">
+                  {Object.entries(meritInput).map(([key, value]) => (
+                    <div key={key}>
+                      <label className="mb-1 block font-medium">
+                        {key
+                          .replaceAll("_", " ")
+                          .replace(/\b\w/g, (c) => c.toUpperCase())}
+                      </label>
+
+                      <input
+                        type="number"
+                        min="0"
+                        max="1"
+                        step="0.01"
+                        required
+                        className="w-full rounded border p-3"
+                        value={value}
+                        onChange={(event) =>
+                          setMeritInput({
+                            ...meritInput,
+                            [key]: event.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                  ))}
+
+                  <div className="flex gap-3">
+                    <button
+                      type="submit"
+                      className="rounded bg-black px-5 py-3 text-white"
+                    >
+                      Calculate Score
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowMeritForm(false)}
                       className="rounded bg-gray-500 px-5 py-3 text-white"
                     >
                       Cancel
@@ -956,6 +1116,44 @@ export default function Home() {
                     </button>
                   </div>
                 </form>
+              </div>
+            )}
+            {meritResult && (
+              <div className="mt-6 rounded-lg border bg-white p-6">
+                <h2 className="text-xl font-bold">Merit Scoring Result</h2>
+
+                <p className="mt-4 text-gray-600">Merit Score</p>
+
+                <h3 className="text-3xl font-bold">
+                  {meritResult.merit_score.toFixed(3)}
+                </h3>
+
+                <p className="mt-3">
+                  <strong>Decision:</strong> {meritResult.decision}
+                </p>
+
+                <p className="mt-2 text-sm text-gray-500">
+                  Record ID: {meritResult.id}
+                </p>
+              </div>
+            )}
+            {meritResult && (
+              <div className="mt-6 rounded-lg border bg-white p-6">
+                <h2 className="text-xl font-bold">Merit Scoring Result</h2>
+
+                <p className="mt-4 text-gray-600">Merit Score</p>
+
+                <h3 className="text-3xl font-bold">
+                  {Number(meritResult.merit_score).toFixed(3)}
+                </h3>
+
+                <p className="mt-3">
+                  <strong>Decision:</strong> {meritResult.decision}
+                </p>
+
+                <p className="mt-2 text-sm text-gray-500">
+                  Record ID: {meritResult.id}
+                </p>
               </div>
             )}
 
