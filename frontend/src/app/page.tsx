@@ -70,6 +70,15 @@ export default function Home() {
     notes: "",
   });
 
+  const [showCreatePetition, setShowCreatePetition] = useState(false);
+
+  const [newPetition, setNewPetition] = useState({
+    petition_number: "",
+    petition_type: "",
+    title: "",
+    description: "",
+  });
+
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
@@ -287,6 +296,51 @@ export default function Home() {
       });
 
       await loadCaseHistory(selectedCase.id);
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function createPetition(event: FormEvent) {
+    event.preventDefault();
+
+    const token = localStorage.getItem("access_token");
+
+    if (!token || !selectedCase) {
+      return;
+    }
+
+    setMessage("Creating petition...");
+
+    try {
+      const response = await fetch("http://localhost:8000/petitions/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          case_id: selectedCase.id,
+          ...newPetition,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Failed to create petition");
+        return;
+      }
+
+      setMessage("Petition created successfully");
+      setShowCreatePetition(false);
+
+      setNewPetition({
+        petition_number: "",
+        petition_type: "",
+        title: "",
+        description: "",
+      });
     } catch {
       setMessage("Cannot connect to backend");
     }
@@ -511,6 +565,78 @@ export default function Home() {
                 </button>
               </div>
             )}
+            {showCreatePetition && selectedCase && (
+              <div className="mt-6 rounded-lg border bg-gray-50 p-6">
+                <h2 className="text-xl font-bold">Create Petition</h2>
+
+                <form onSubmit={createPetition} className="mt-4 space-y-4">
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Petition Number"
+                    value={newPetition.petition_number}
+                    onChange={(event) =>
+                      setNewPetition({
+                        ...newPetition,
+                        petition_number: event.target.value,
+                      })
+                    }
+                  />
+
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Petition Type"
+                    value={newPetition.petition_type}
+                    onChange={(event) =>
+                      setNewPetition({
+                        ...newPetition,
+                        petition_type: event.target.value,
+                      })
+                    }
+                  />
+
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Petition Title"
+                    value={newPetition.title}
+                    onChange={(event) =>
+                      setNewPetition({
+                        ...newPetition,
+                        title: event.target.value,
+                      })
+                    }
+                  />
+
+                  <textarea
+                    className="w-full rounded border p-3"
+                    placeholder="Petition Description"
+                    value={newPetition.description}
+                    onChange={(event) =>
+                      setNewPetition({
+                        ...newPetition,
+                        description: event.target.value,
+                      })
+                    }
+                  />
+
+                  <div className="flex gap-3">
+                    <button
+                      type="submit"
+                      className="rounded bg-black px-5 py-3 text-white"
+                    >
+                      Save Petition
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowCreatePetition(false)}
+                      className="rounded bg-gray-500 px-5 py-3 text-white"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
 
             {/* Case History */}
             {caseHistory && (
@@ -575,6 +701,13 @@ export default function Home() {
               className="ml-3 rounded bg-blue-600 px-5 py-3 text-white"
             >
               Add Hearing
+            </button>
+
+            <button
+              onClick={() => setShowCreatePetition(true)}
+              className="ml-3 rounded bg-purple-600 px-5 py-3 text-white"
+            >
+              Add Petition
             </button>
 
             {showCreateHearing && selectedCase && (
