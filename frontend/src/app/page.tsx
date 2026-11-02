@@ -1060,9 +1060,8 @@ export default function Home() {
                     }
                   />
 
-                  <input
+                  <select
                     className="w-full rounded border p-3"
-                    placeholder="Status"
                     value={updatedHearing.status}
                     onChange={(event) =>
                       setUpdatedHearing({
@@ -1070,7 +1069,12 @@ export default function Home() {
                         status: event.target.value,
                       })
                     }
-                  />
+                  >
+                    <option value="SCHEDULED">SCHEDULED</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                    <option value="ADJOURNED">ADJOURNED</option>
+                    <option value="CANCELLED">CANCELLED</option>
+                  </select>
 
                   <input
                     className="w-full rounded border p-3"
