@@ -123,6 +123,15 @@ export default function Home() {
 
   const [showExplanationForm, setShowExplanationForm] = useState(false);
 
+  const [showTimelineForm, setShowTimelineForm] = useState(false);
+
+  const [timelineInput, setTimelineInput] = useState({
+    case_nature: "Main",
+  });
+
+  const [timelineResult, setTimelineResult] = useState<any | null>(null);
+  const [timelineHistory, setTimelineHistory] = useState<any[]>([]);
+
   const [explanationInput, setExplanationInput] = useState({
     legal_relevance: "1",
     factual_clarity: "1",
@@ -723,6 +732,108 @@ export default function Home() {
     }
   }
 
+  async function predictTimeline(event: FormEvent) {
+    event.preventDefault();
+
+    const token = localStorage.getItem("access_token");
+
+    if (!token || !selectedCase) return;
+
+    setMessage("Predicting case timeline...");
+
+    try {
+      const filingDate = new Date(selectedCase.filing_date);
+      const snapshotDate = new Date();
+
+      const caseAgeDays = Math.max(
+        0,
+        Math.floor(
+          (snapshotDate.getTime() - filingDate.getTime()) /
+            (1000 * 60 * 60 * 24),
+        ),
+      );
+
+      const hearings = caseHistory?.hearings || [];
+
+      const hearingCount = hearings.length;
+
+      let daysSinceLastHearing = 0;
+
+      if (hearings.length > 0) {
+        const latestHearing = hearings
+          .map((hearing: any) => new Date(hearing.hearing_date))
+          .sort((a: Date, b: Date) => b.getTime() - a.getTime())[0];
+
+        daysSinceLastHearing = Math.max(
+          0,
+          Math.floor(
+            (snapshotDate.getTime() - latestHearing.getTime()) /
+              (1000 * 60 * 60 * 24),
+          ),
+        );
+      }
+
+      const response = await fetch("http://localhost:8000/timeline/predict", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          case_id: selectedCase.id,
+          case_type: selectedCase.case_type,
+          case_category: selectedCase.category,
+          case_nature: timelineInput.case_nature,
+          case_age_days: caseAgeDays,
+          hearing_count_so_far: hearingCount,
+          days_since_last_hearing: daysSinceLastHearing,
+          has_hearings: hearingCount > 0 ? 1 : 0,
+          snapshot_date: snapshotDate.toISOString().split("T")[0],
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Timeline prediction failed");
+        return;
+      }
+
+      setTimelineResult(data);
+      await loadTimelineHistory(selectedCase.id);
+      setShowTimelineForm(false);
+      setMessage("Timeline predicted successfully");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function loadTimelineHistory(caseId: string) {
+    const token = localStorage.getItem("access_token");
+    if (!token) return;
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/timeline/cases/${caseId}/history`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        setMessage("Failed to load timeline history");
+        return;
+      }
+
+      const data = await response.json();
+      setTimelineHistory(data.predictions || []);
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
   async function resubmitPetition() {
     const token = localStorage.getItem("access_token");
 
@@ -922,6 +1033,14 @@ export default function Home() {
                 >
                   View Case History
                 </button>
+                {permissions[role!]?.includes("View Timeline") && (
+                  <button
+                    onClick={() => setShowTimelineForm(true)}
+                    className="ml-3 rounded bg-blue-600 px-5 py-3 text-white"
+                  >
+                    Predict Case Timeline
+                  </button>
+                )}
                 {["ADMIN", "JUDGE", "REGISTRAR"].includes(role) && (
                   <button
                     onClick={() => setShowMeritForm(true)}
@@ -1072,7 +1191,6 @@ export default function Home() {
                 </form>
               </div>
             )}
-
 
             {showPrioritizationForm && selectedCase && (
               <div className="mt-6 rounded-lg border bg-gray-50 p-6">
@@ -1352,6 +1470,133 @@ export default function Home() {
                   <p className="break-all text-sm text-gray-500">
                     Case ID: {prioritizationResult.case_id}
                   </p>
+                </div>
+              </div>
+            )}
+            {showTimelineForm && selectedCase && (
+              <form
+                onSubmit={predictTimeline}
+                className="mt-4 p-4 border rounded-lg"
+              >
+                <h3 className="text-lg font-semibold mb-3">
+                  Predict Case Timeline
+                </h3>
+
+                <label className="block mb-2">Case Nature</label>
+
+                <select
+                  value={timelineInput.case_nature}
+                  onChange={(e) =>
+                    setTimelineInput({
+                      ...timelineInput,
+                      case_nature: e.target.value,
+                    })
+                  }
+                  className="w-full p-2 border rounded"
+                >
+                  <option value="Main">Main</option>
+                  <option value="Connected">Connected</option>
+                </select>
+
+                <div className="mt-4 flex gap-2">
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+                  >
+                    Predict Timeline
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowTimelineForm(false)}
+                    className="px-4 py-2 border rounded"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+            {timelineResult && selectedCase && (
+              <div className="mt-4 p-4 border rounded-lg">
+                <h3 className="text-lg font-semibold mb-3">
+                  Case Timeline Prediction
+                </h3>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <p className="text-sm text-gray-500">
+                      Predicted Total Duration
+                    </p>
+                    <p className="font-semibold">
+                      {Math.round(timelineResult.predicted_total_duration_days)}{" "}
+                      days
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-sm text-gray-500">
+                      Predicted Remaining Duration
+                    </p>
+                    <p className="font-semibold">
+                      {Math.round(
+                        timelineResult.predicted_remaining_duration_days,
+                      )}{" "}
+                      days
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-sm text-gray-500">
+                      Estimated Disposal Date
+                    </p>
+                    <p className="font-semibold">
+                      {timelineResult.estimated_disposal_date}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+            {timelineHistory.length > 0 && selectedCase && (
+              <div className="mt-4 rounded-lg border p-4">
+                <h3 className="mb-4 text-lg font-semibold">Timeline History</h3>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b">
+                        <th className="p-2 text-left">Snapshot Date</th>
+                        <th className="p-2 text-left">Total Duration</th>
+                        <th className="p-2 text-left">Remaining</th>
+                        <th className="p-2 text-left">Estimated Disposal</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {timelineHistory.map((prediction) => (
+                        <tr key={prediction.id} className="border-b">
+                          <td className="p-2">{prediction.snapshot_date}</td>
+
+                          <td className="p-2">
+                            {Math.round(
+                              prediction.predicted_total_duration_days,
+                            )}{" "}
+                            days
+                          </td>
+
+                          <td className="p-2">
+                            {Math.round(
+                              prediction.predicted_remaining_duration_days,
+                            )}{" "}
+                            days
+                          </td>
+
+                          <td className="p-2">
+                            {prediction.estimated_disposal_date}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             )}
