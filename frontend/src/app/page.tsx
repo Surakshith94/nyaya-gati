@@ -858,7 +858,21 @@ export default function Home() {
                 {role === "JUDGE" && "Judge Dashboard"}
                 {role === "CLERK" && "Clerk Dashboard"}
                 {role === "REGISTRAR" && "Registrar Dashboard"}
-              </h2>{" "}
+              </h2>
+
+              <p className="mt-2 text-gray-600">
+                {role === "ADMIN" &&
+                  "Manage the judicial system, users, audits, and all case operations."}
+
+                {role === "JUDGE" &&
+                  "Review cases, evaluate merit, prioritize cases, and view explanations."}
+
+                {role === "CLERK" &&
+                  "Manage cases, hearings, petitions, and routine case operations."}
+
+                {role === "REGISTRAR" &&
+                  "Manage case operations, scoring, explanations, and registry oversight."}
+              </p>
             </div>
 
             {/* Case Details */}
