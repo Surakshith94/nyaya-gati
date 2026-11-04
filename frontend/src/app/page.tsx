@@ -1319,25 +1319,7 @@ export default function Home() {
                 </p>
               </div>
             )}
-            {meritResult && (
-              <div className="mt-6 rounded-lg border bg-white p-6">
-                <h2 className="text-xl font-bold">Merit Scoring Result</h2>
 
-                <p className="mt-4 text-gray-600">Merit Score</p>
-
-                <h3 className="text-3xl font-bold">
-                  {Number(meritResult.merit_score).toFixed(3)}
-                </h3>
-
-                <p className="mt-3">
-                  <strong>Decision:</strong> {meritResult.decision}
-                </p>
-
-                <p className="mt-2 text-sm text-gray-500">
-                  Record ID: {meritResult.id}
-                </p>
-              </div>
-            )}
             {prioritizationResult && (
               <div className="mt-6 rounded-lg border bg-white p-6">
                 <h2 className="text-xl font-bold">Prioritization Result</h2>
