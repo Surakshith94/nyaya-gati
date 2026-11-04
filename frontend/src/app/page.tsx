@@ -1072,56 +1072,7 @@ export default function Home() {
                 </form>
               </div>
             )}
-            {showMeritForm && selectedCase && (
-              <div className="mt-6 rounded-lg border bg-gray-50 p-6">
-                <h2 className="text-xl font-bold">Merit Scoring</h2>
 
-                <form onSubmit={calculateMerit} className="mt-4 space-y-4">
-                  {Object.entries(meritInput).map(([key, value]) => (
-                    <div key={key}>
-                      <label className="mb-1 block font-medium">
-                        {key
-                          .replaceAll("_", " ")
-                          .replace(/\b\w/g, (c) => c.toUpperCase())}
-                      </label>
-
-                      <input
-                        type="number"
-                        min="0"
-                        max="1"
-                        step="0.01"
-                        required
-                        className="w-full rounded border p-3"
-                        value={value}
-                        onChange={(event) =>
-                          setMeritInput({
-                            ...meritInput,
-                            [key]: event.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                  ))}
-
-                  <div className="flex gap-3">
-                    <button
-                      type="submit"
-                      className="rounded bg-black px-5 py-3 text-white"
-                    >
-                      Calculate Score
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowMeritForm(false)}
-                      className="rounded bg-gray-500 px-5 py-3 text-white"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              </div>
-            )}
 
             {showPrioritizationForm && selectedCase && (
               <div className="mt-6 rounded-lg border bg-gray-50 p-6">
