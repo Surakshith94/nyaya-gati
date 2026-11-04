@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 
 from backend.app.auth.permissions import require_permission
+from backend.app.models import explanation
 from backend.app.models.user import User
 from backend.app.schemas.explanation import CaseExplanationResponse
 from backend.app.schemas.merit import MeritScoreRequest
@@ -52,6 +53,7 @@ def explain_case(
 
 @router.post(
     "/cases/{case_id}/score",
+    response_model=CaseExplanationResponse,
 )
 def explain_case_for_case(
     case_id: UUID,
@@ -63,12 +65,15 @@ def explain_case_for_case(
     ),
 ):
     try:
-        return explanation_service.explain_case(
+        result = explanation_service.explain_case(
             db,
             case_id,
             merit_request,
             urgency_request,
         )
+
+        return result
+
     except ValueError as exc:
         raise HTTPException(
             status_code=404,

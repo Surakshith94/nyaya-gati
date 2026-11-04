@@ -101,7 +101,7 @@ class ExplanationService:
         case_id,
         merit_request: MeritScoreRequest,
         urgency_request: UrgencyScoreRequest,
-    ) -> CaseExplanation:
+    ) -> dict:
         case = db.get(Case, case_id)
 
         if case is None:
@@ -124,4 +124,13 @@ class ExplanationService:
         db.commit()
         db.refresh(explanation)
 
-        return explanation
+        return {
+            "id": str(explanation.id),
+            "case_id": str(case_id),
+            "merit_score": result["merit_score"],
+            "urgency_score": result["urgency_score"],
+            "final_priority": result["final_priority"],
+            "factors": result["factors"],
+            "summary": result["summary"],
+            "created_at": explanation.created_at,
+        }

@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from backend.app.api.timeline import router as timeline_router
 from backend.app.api.merit import router as merit_router
 from backend.app.api.urgency import router as urgency_router
@@ -15,6 +16,13 @@ app = FastAPI(
     title="NYAYA-GATI API",
     version="0.1.0",
     description="Explainable AI-powered judicial case management and decision-support system.",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 app.include_router(timeline_router)

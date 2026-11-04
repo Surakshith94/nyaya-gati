@@ -120,6 +120,22 @@ export default function Home() {
   const [meritResult, setMeritResult] = useState<any | null>(null);
 
   const [fairnessResult, setFairnessResult] = useState<any | null>(null);
+
+  const [showExplanationForm, setShowExplanationForm] = useState(false);
+
+  const [explanationInput, setExplanationInput] = useState({
+    legal_relevance: "1",
+    factual_clarity: "1",
+    urgency: "1",
+    public_interest: "1",
+    procedural_completeness: "1",
+    case_age_days: "0",
+    days_since_last_hearing: "0",
+    hearing_count: "0",
+    predicted_remaining_days: "0",
+  });
+
+  const [explanationResult, setExplanationResult] = useState<any | null>(null);
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
@@ -370,6 +386,64 @@ export default function Home() {
       setPrioritizationResult(data);
       setShowPrioritizationForm(false);
       setMessage("Case prioritization calculated successfully");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function calculateExplanation(event: FormEvent) {
+    event.preventDefault();
+
+    const token = localStorage.getItem("access_token");
+
+    if (!token || !selectedCase) return;
+
+    setMessage("Generating case explanation...");
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/explanation/cases/${selectedCase.id}/score`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            merit_request: {
+              legal_relevance: Number(explanationInput.legal_relevance),
+              factual_clarity: Number(explanationInput.factual_clarity),
+              urgency: Number(explanationInput.urgency),
+              public_interest: Number(explanationInput.public_interest),
+              procedural_completeness: Number(
+                explanationInput.procedural_completeness,
+              ),
+            },
+            urgency_request: {
+              merit_score: 0,
+              case_age_days: Number(explanationInput.case_age_days),
+              days_since_last_hearing: Number(
+                explanationInput.days_since_last_hearing,
+              ),
+              hearing_count: Number(explanationInput.hearing_count),
+              predicted_remaining_days: Number(
+                explanationInput.predicted_remaining_days,
+              ),
+            },
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Explanation generation failed");
+        return;
+      }
+
+      setExplanationResult(data);
+      setShowExplanationForm(false);
+      setMessage("Case explanation generated successfully");
     } catch {
       setMessage("Cannot connect to backend");
     }
@@ -779,8 +853,12 @@ export default function Home() {
             {/* Logged-in role */}
             <div className="mt-8 rounded-lg bg-gray-100 p-6">
               <p className="text-sm text-gray-500">Logged in as</p>
-
-              <h2 className="mt-1 text-2xl font-bold">{role}</h2>
+              <h2 className="mt-1 text-2xl font-bold">
+                {role === "ADMIN" && "Administrator Dashboard"}
+                {role === "JUDGE" && "Judge Dashboard"}
+                {role === "CLERK" && "Clerk Dashboard"}
+                {role === "REGISTRAR" && "Registrar Dashboard"}
+              </h2>{" "}
             </div>
 
             {/* Case Details */}
@@ -838,12 +916,24 @@ export default function Home() {
                     Calculate Merit Score
                   </button>
                 )}
-                <button
-                  onClick={() => setShowPrioritizationForm(true)}
-                  className="ml-3 rounded bg-orange-600 px-5 py-3 text-white"
-                >
-                  Calculate Prioritization
-                </button>
+
+                {["ADMIN", "JUDGE", "REGISTRAR"].includes(role) && (
+                  <button
+                    onClick={() => setShowPrioritizationForm(true)}
+                    className="rounded bg-orange-600 px-5 py-3 text-white"
+                  >
+                    Calculate Prioritization
+                  </button>
+                )}
+
+                {["ADMIN", "JUDGE", "REGISTRAR"].includes(role) && (
+                  <button
+                    onClick={() => setShowExplanationForm(true)}
+                    className="ml-3 rounded bg-purple-600 px-5 py-3 text-white"
+                  >
+                    Explain Case
+                  </button>
+                )}
               </div>
             )}
             {showCreatePetition && selectedCase && (
@@ -1107,22 +1197,24 @@ export default function Home() {
                         <p>
                           <strong>Notes:</strong> {hearing.notes || "No notes"}
                         </p>
-                        <button
-                          onClick={() => {
-                            setEditingHearing(hearing);
+                        {["ADMIN", "CLERK", "REGISTRAR"].includes(role) && (
+                          <button
+                            onClick={() => {
+                              setEditingHearing(hearing);
 
-                            setUpdatedHearing({
-                              hearing_date: hearing.hearing_date,
-                              hearing_type: hearing.hearing_type,
-                              status: hearing.status,
-                              outcome: hearing.outcome || "",
-                              notes: hearing.notes || "",
-                            });
-                          }}
-                          className="mt-3 rounded bg-blue-600 px-4 py-2 text-white"
-                        >
-                          Edit Hearing
-                        </button>
+                              setUpdatedHearing({
+                                hearing_date: hearing.hearing_date,
+                                hearing_type: hearing.hearing_type,
+                                status: hearing.status,
+                                outcome: hearing.outcome || "",
+                                notes: hearing.notes || "",
+                              });
+                            }}
+                            className="mt-3 rounded bg-blue-600 px-4 py-2 text-white"
+                          >
+                            Edit Hearing
+                          </button>
+                        )}
                       </div>
                     ))
                   )}
@@ -1130,19 +1222,23 @@ export default function Home() {
               </div>
             )}
 
-            <button
-              onClick={() => setShowCreateHearing(true)}
-              className="ml-3 rounded bg-blue-600 px-5 py-3 text-white"
-            >
-              Add Hearing
-            </button>
+            {["ADMIN", "CLERK", "REGISTRAR"].includes(role) && (
+              <button
+                onClick={() => setShowCreateHearing(true)}
+                className="ml-3 rounded bg-blue-600 px-5 py-3 text-white"
+              >
+                Add Hearing
+              </button>
+            )}
 
-            <button
-              onClick={() => setShowCreatePetition(true)}
-              className="ml-3 rounded bg-purple-600 px-5 py-3 text-white"
-            >
-              Add Petition
-            </button>
+            {["ADMIN", "CLERK", "REGISTRAR"].includes(role) && (
+              <button
+                onClick={() => setShowCreatePetition(true)}
+                className="ml-3 rounded bg-purple-600 px-5 py-3 text-white"
+              >
+                Add Petition
+              </button>
+            )}
 
             <button
               onClick={() => loadPetitions(selectedCase.id)}
@@ -1312,24 +1408,195 @@ export default function Home() {
                 </div>
               </div>
             )}
+            {showExplanationForm && (
+              <form
+                onSubmit={calculateExplanation}
+                className="mt-4 rounded-lg border p-5"
+              >
+                <h3 className="mb-4 text-lg font-semibold">Explainable AI</h3>
 
-            <button
-              onClick={() => {
-                setEditingCase(selectedCase);
+                {[
+                  ["legal_relevance", "Legal Relevance"],
+                  ["factual_clarity", "Factual Clarity"],
+                  ["urgency", "Urgency"],
+                  ["public_interest", "Public Interest"],
+                  ["procedural_completeness", "Procedural Completeness"],
+                ].map(([key, label]) => (
+                  <div key={key} className="mb-3">
+                    <label className="block text-sm font-medium">{label}</label>
 
-                setUpdatedCase({
-                  title: selectedCase.title,
-                  case_type: selectedCase.case_type,
-                  category: selectedCase.category,
-                  description: selectedCase.description,
-                  filing_date: selectedCase.filing_date,
-                  status: selectedCase.status,
-                });
-              }}
-              className="ml-3 rounded bg-blue-600 px-5 py-3 text-white"
-            >
-              Edit Case
-            </button>
+                    <input
+                      type="number"
+                      min="0"
+                      max="1"
+                      step="0.1"
+                      value={
+                        explanationInput[key as keyof typeof explanationInput]
+                      }
+                      onChange={(e) =>
+                        setExplanationInput({
+                          ...explanationInput,
+                          [key]: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded border px-3 py-2"
+                    />
+                  </div>
+                ))}
+
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <input
+                    type="number"
+                    placeholder="Case age days"
+                    value={explanationInput.case_age_days}
+                    onChange={(e) =>
+                      setExplanationInput({
+                        ...explanationInput,
+                        case_age_days: e.target.value,
+                      })
+                    }
+                    className="rounded border px-3 py-2"
+                  />
+
+                  <input
+                    type="number"
+                    placeholder="Days since last hearing"
+                    value={explanationInput.days_since_last_hearing}
+                    onChange={(e) =>
+                      setExplanationInput({
+                        ...explanationInput,
+                        days_since_last_hearing: e.target.value,
+                      })
+                    }
+                    className="rounded border px-3 py-2"
+                  />
+
+                  <input
+                    type="number"
+                    placeholder="Hearing count"
+                    value={explanationInput.hearing_count}
+                    onChange={(e) =>
+                      setExplanationInput({
+                        ...explanationInput,
+                        hearing_count: e.target.value,
+                      })
+                    }
+                    className="rounded border px-3 py-2"
+                  />
+
+                  <input
+                    type="number"
+                    placeholder="Predicted remaining days"
+                    value={explanationInput.predicted_remaining_days}
+                    onChange={(e) =>
+                      setExplanationInput({
+                        ...explanationInput,
+                        predicted_remaining_days: e.target.value,
+                      })
+                    }
+                    className="rounded border px-3 py-2"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="mt-4 rounded bg-purple-600 px-5 py-2 text-white"
+                >
+                  Generate Explanation
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowExplanationForm(false)}
+                  className="ml-3 rounded border px-5 py-2"
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
+            {explanationResult && (
+              <div className="mt-5 rounded-lg border p-5">
+                <h3 className="mb-4 text-xl font-semibold">
+                  Explainable AI Result
+                </h3>
+
+                <div className="grid grid-cols-3 gap-4">
+                  <div>
+                    <p className="text-sm text-gray-500">Merit Score</p>
+                    <p className="text-xl font-bold">
+                      {explanationResult.merit_score.toFixed(2)}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-sm text-gray-500">Urgency Score</p>
+                    <p className="text-xl font-bold">
+                      {explanationResult.urgency_score.toFixed(2)}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-sm text-gray-500">Final Priority</p>
+                    <p className="text-xl font-bold">
+                      {explanationResult.final_priority}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-5">
+                  <h4 className="mb-3 font-semibold">
+                    Why was this priority assigned?
+                  </h4>
+
+                  <div className="space-y-3">
+                    {explanationResult.factors.map((factor: any) => (
+                      <div key={factor.feature} className="rounded border p-3">
+                        <p className="font-semibold">
+                          {factor.feature.replaceAll("_", " ")}
+                        </p>
+
+                        <p className="text-sm">
+                          Value: {factor.value.toFixed(2)}
+                        </p>
+
+                        <p className="text-sm">
+                          Contribution: {factor.contribution.toFixed(2)}
+                        </p>
+
+                        <p className="mt-1 text-sm text-gray-600">
+                          {factor.explanation}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-5 rounded bg-gray-100 p-3">
+                  <p className="font-medium">Summary</p>
+                  <p className="text-sm">{explanationResult.summary}</p>
+                </div>
+              </div>
+            )}
+
+            {["ADMIN", "CLERK", "REGISTRAR"].includes(role) && (
+              <button
+                onClick={() => {
+                  setEditingCase(selectedCase);
+
+                  setUpdatedCase({
+                    title: selectedCase.title,
+                    case_type: selectedCase.case_type,
+                    category: selectedCase.category,
+                    description: selectedCase.description,
+                    filing_date: selectedCase.filing_date,
+                    status: selectedCase.status,
+                  });
+                }}
+                className="ml-3 rounded bg-blue-600 px-5 py-3 text-white"
+              >
+                Edit Case
+              </button>
+            )}
 
             {editingCase && (
               <div className="mt-6 rounded-lg border bg-gray-50 p-6">
@@ -1620,7 +1887,9 @@ export default function Home() {
                   Close Details
                 </button>
 
-                {String(selectedPetition.status).toUpperCase() === "REJECTED" &&
+                {["ADMIN", "CLERK", "REGISTRAR"].includes(role) &&
+                  String(selectedPetition.status).toUpperCase() ===
+                    "REJECTED" &&
                   Number(selectedPetition.resubmission_count) < 2 && (
                     <button
                       onClick={resubmitPetition}
@@ -1717,7 +1986,7 @@ export default function Home() {
               View Cases
             </button>
 
-            {role === "ADMIN" && (
+            {["ADMIN", "REGISTRAR"].includes(role) && (
               <button
                 onClick={() => setShowFairness(!showFairness)}
                 className="ml-3 rounded bg-purple-700 px-5 py-3 text-white"
