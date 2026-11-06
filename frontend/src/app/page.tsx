@@ -23,6 +23,13 @@ export default function Home() {
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role | null>(null);
   const [message, setMessage] = useState("");
+  const [showUserManagement, setShowUserManagement] = useState(false);
+  const [users, setUsers] = useState<any[]>([]);
+  const [newUser, setNewUser] = useState({
+    username: "",
+    password: "",
+    role: "CLERK",
+  });
 
   const [cases, setCases] = useState<any[]>([]);
   const [selectedCase, setSelectedCase] = useState<any | null>(null);
@@ -249,6 +256,67 @@ export default function Home() {
     } catch {
       setMessage("Cannot connect to backend");
     }
+  }
+
+  async function loadUsers() {
+    const token = localStorage.getItem("access_token");
+
+    if (!token) {
+      return;
+    }
+
+    const response = await fetch("http://localhost:8000/users/", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      setMessage(data.detail || "Failed to load users");
+      return;
+    }
+
+    setUsers(data);
+  }
+
+  async function createUser(event: FormEvent) {
+    event.preventDefault();
+
+    const token = localStorage.getItem("access_token");
+
+    if (!token) {
+      return;
+    }
+
+    setMessage("Creating user...");
+
+    const response = await fetch("http://localhost:8000/users/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(newUser),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      setMessage(data.detail || "Failed to create user");
+      return;
+    }
+
+    setUsers((previous) => [...previous, data]);
+
+    setNewUser({
+      username: "",
+      password: "",
+      role: "CLERK",
+    });
+
+    setMessage("User created successfully");
   }
 
   async function loadCaseDetails(caseId: string) {
@@ -845,15 +913,15 @@ export default function Home() {
 
   async function updatePetition(event: FormEvent) {
     event.preventDefault();
-  
+
     const token = localStorage.getItem("access_token");
-  
+
     if (!token || !editingPetition) {
       return;
     }
-  
+
     setMessage("Updating petition...");
-  
+
     const response = await fetch(
       `http://localhost:8000/petitions/${editingPetition.id}`,
       {
@@ -863,24 +931,22 @@ export default function Home() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(updatedPetition),
-      }
+      },
     );
-  
+
     const data = await response.json();
-  
+
     if (!response.ok) {
       setMessage(data.detail || "Failed to update petition");
       return;
     }
-  
+
     setSelectedPetition(data);
-  
+
     setPetitions((previous) =>
-      previous.map((petition) =>
-        petition.id === data.id ? data : petition
-      )
+      previous.map((petition) => (petition.id === data.id ? data : petition)),
     );
-  
+
     setEditingPetition(null);
     setMessage("Petition updated successfully");
   }
@@ -2259,6 +2325,107 @@ export default function Home() {
                 className="ml-3 rounded bg-black px-5 py-3 text-white"
               >
                 {showCreateCase ? "Cancel" : "Create Case"}
+              </button>
+            )}
+            {role === "ADMIN" && showUserManagement && (
+              <div className="mt-6 rounded-lg border bg-white p-6 shadow">
+                <h2 className="mb-4 text-xl font-bold">User Management</h2>
+
+                <form
+                  onSubmit={createUser}
+                  className="mb-6 grid gap-3 md:grid-cols-4"
+                >
+                  <input
+                    type="text"
+                    placeholder="Username"
+                    value={newUser.username}
+                    onChange={(event) =>
+                      setNewUser({
+                        ...newUser,
+                        username: event.target.value,
+                      })
+                    }
+                    className="rounded border p-2"
+                    required
+                  />
+
+                  <input
+                    type="password"
+                    placeholder="Password"
+                    value={newUser.password}
+                    onChange={(event) =>
+                      setNewUser({
+                        ...newUser,
+                        password: event.target.value,
+                      })
+                    }
+                    className="rounded border p-2"
+                    required
+                  />
+
+                  <select
+                    value={newUser.role}
+                    onChange={(event) =>
+                      setNewUser({
+                        ...newUser,
+                        role: event.target.value,
+                      })
+                    }
+                    className="rounded border p-2"
+                  >
+                    <option value="CLERK">CLERK</option>
+                    <option value="JUDGE">JUDGE</option>
+                    <option value="REGISTRAR">REGISTRAR</option>
+                    <option value="ADMIN">ADMIN</option>
+                  </select>
+
+                  <button
+                    type="submit"
+                    className="rounded bg-green-700 px-4 py-2 text-white"
+                  >
+                    Create User
+                  </button>
+                </form>
+
+                <h3 className="mb-3 font-semibold">Existing Users</h3>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse border">
+                    <thead>
+                      <tr className="bg-gray-100">
+                        <th className="border p-2 text-left">Username</th>
+                        <th className="border p-2 text-left">Role</th>
+                        <th className="border p-2 text-left">Status</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {users.map((user) => (
+                        <tr key={user.id}>
+                          <td className="border p-2">{user.username}</td>
+                          <td className="border p-2">{user.role}</td>
+                          <td className="border p-2">
+                            {user.is_active ? "Active" : "Inactive"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {role === "ADMIN" && (
+              <button
+                onClick={() => {
+                  setShowUserManagement(!showUserManagement);
+                  if (!showUserManagement) {
+                    loadUsers();
+                  }
+                }}
+                className="ml-3 rounded bg-blue-700 px-5 py-3 text-white"
+              >
+                User Management
               </button>
             )}
 
