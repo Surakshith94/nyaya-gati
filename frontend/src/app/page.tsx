@@ -83,6 +83,15 @@ export default function Home() {
 
   const [selectedPetition, setSelectedPetition] = useState<any | null>(null);
 
+  const [editingPetition, setEditingPetition] = useState<any | null>(null);
+
+  const [updatedPetition, setUpdatedPetition] = useState({
+    petition_type: "",
+    title: "",
+    description: "",
+    status: "",
+    rejection_reason: "",
+  });
   const [showFairness, setShowFairness] = useState(false);
 
   const [fairnessInput, setFairnessInput] = useState({
@@ -832,6 +841,48 @@ export default function Home() {
     } catch {
       setMessage("Cannot connect to backend");
     }
+  }
+
+  async function updatePetition(event: FormEvent) {
+    event.preventDefault();
+  
+    const token = localStorage.getItem("access_token");
+  
+    if (!token || !editingPetition) {
+      return;
+    }
+  
+    setMessage("Updating petition...");
+  
+    const response = await fetch(
+      `http://localhost:8000/petitions/${editingPetition.id}`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(updatedPetition),
+      }
+    );
+  
+    const data = await response.json();
+  
+    if (!response.ok) {
+      setMessage(data.detail || "Failed to update petition");
+      return;
+    }
+  
+    setSelectedPetition(data);
+  
+    setPetitions((previous) =>
+      previous.map((petition) =>
+        petition.id === data.id ? data : petition
+      )
+    );
+  
+    setEditingPetition(null);
+    setMessage("Petition updated successfully");
   }
 
   async function resubmitPetition() {
@@ -2078,6 +2129,24 @@ export default function Home() {
                 >
                   Close Details
                 </button>
+                {["ADMIN", "CLERK", "REGISTRAR"].includes(role) && (
+                  <button
+                    onClick={() => {
+                      setEditingPetition(selectedPetition);
+                      setUpdatedPetition({
+                        petition_type: selectedPetition.petition_type,
+                        title: selectedPetition.title,
+                        description: selectedPetition.description || "",
+                        status: selectedPetition.status,
+                        rejection_reason:
+                          selectedPetition.rejection_reason || "",
+                      });
+                    }}
+                    className="ml-3 rounded bg-black px-5 py-2 text-white"
+                  >
+                    Edit Petition
+                  </button>
+                )}
 
                 {["ADMIN", "CLERK", "REGISTRAR"].includes(role) &&
                   String(selectedPetition.status).toUpperCase() ===
@@ -2090,6 +2159,94 @@ export default function Home() {
                       Resubmit Petition
                     </button>
                   )}
+              </div>
+            )}
+
+            {editingPetition && (
+              <div className="mt-6 rounded-lg border bg-white p-6">
+                <h2 className="text-xl font-bold">Edit Petition</h2>
+
+                <form onSubmit={updatePetition} className="mt-4 space-y-4">
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Petition Type"
+                    value={updatedPetition.petition_type}
+                    onChange={(event) =>
+                      setUpdatedPetition({
+                        ...updatedPetition,
+                        petition_type: event.target.value,
+                      })
+                    }
+                    required
+                  />
+
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Petition Title"
+                    value={updatedPetition.title}
+                    onChange={(event) =>
+                      setUpdatedPetition({
+                        ...updatedPetition,
+                        title: event.target.value,
+                      })
+                    }
+                    required
+                  />
+
+                  <textarea
+                    className="w-full rounded border p-3"
+                    placeholder="Petition Description"
+                    value={updatedPetition.description}
+                    onChange={(event) =>
+                      setUpdatedPetition({
+                        ...updatedPetition,
+                        description: event.target.value,
+                      })
+                    }
+                  />
+
+                  <input
+                    className="w-full rounded border p-3"
+                    placeholder="Status"
+                    value={updatedPetition.status}
+                    onChange={(event) =>
+                      setUpdatedPetition({
+                        ...updatedPetition,
+                        status: event.target.value,
+                      })
+                    }
+                    required
+                  />
+
+                  <textarea
+                    className="w-full rounded border p-3"
+                    placeholder="Rejection Reason"
+                    value={updatedPetition.rejection_reason}
+                    onChange={(event) =>
+                      setUpdatedPetition({
+                        ...updatedPetition,
+                        rejection_reason: event.target.value,
+                      })
+                    }
+                  />
+
+                  <div className="flex gap-3">
+                    <button
+                      type="submit"
+                      className="rounded bg-black px-5 py-3 text-white"
+                    >
+                      Save Changes
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setEditingPetition(null)}
+                      className="rounded bg-gray-500 px-5 py-3 text-white"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
               </div>
             )}
 
