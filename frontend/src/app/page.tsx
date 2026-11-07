@@ -68,7 +68,8 @@ export default function Home() {
   });
 
   const [editingHearing, setEditingHearing] = useState<any | null>(null);
-
+  const [showAuditLogs, setShowAuditLogs] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [updatedHearing, setUpdatedHearing] = useState({
     hearing_date: "",
     hearing_type: "",
@@ -256,6 +257,32 @@ export default function Home() {
     } catch {
       setMessage("Cannot connect to backend");
     }
+  }
+
+  async function loadAuditLogs() {
+    const token = localStorage.getItem("access_token");
+
+    if (!token) {
+      return;
+    }
+
+    const response = await fetch(
+      "http://localhost:8000/audit-logs/?limit=100",
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      setMessage(data.detail || "Failed to load audit logs");
+      return;
+    }
+
+    setAuditLogs(data);
   }
 
   async function loadUsers() {
@@ -2327,6 +2354,19 @@ export default function Home() {
                 {showCreateCase ? "Cancel" : "Create Case"}
               </button>
             )}
+            {["ADMIN", "REGISTRAR"].includes(role) && (
+              <button
+                onClick={() => {
+                  setShowAuditLogs(!showAuditLogs);
+                  if (!showAuditLogs) {
+                    loadAuditLogs();
+                  }
+                }}
+                className="ml-3 rounded bg-gray-700 px-5 py-3 text-white"
+              >
+                Audit Logs
+              </button>
+            )}
             {role === "ADMIN" && showUserManagement && (
               <div className="mt-6 rounded-lg border bg-white p-6 shadow">
                 <h2 className="mb-4 text-xl font-bold">User Management</h2>
@@ -2412,6 +2452,44 @@ export default function Home() {
                     </tbody>
                   </table>
                 </div>
+              </div>
+            )}
+
+            {["ADMIN", "REGISTRAR"].includes(role) && showAuditLogs && (
+              <div className="mt-6 rounded-lg border bg-white p-6 shadow">
+                <h2 className="mb-4 text-xl font-bold">Audit Logs</h2>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse border">
+                    <thead>
+                      <tr className="bg-gray-100">
+                        <th className="border p-2 text-left">Action</th>
+                        <th className="border p-2 text-left">Entity</th>
+                        <th className="border p-2 text-left">Entity ID</th>
+                        <th className="border p-2 text-left">Details</th>
+                        <th className="border p-2 text-left">Created At</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {auditLogs.map((log) => (
+                        <tr key={log.id}>
+                          <td className="border p-2">{log.action}</td>
+                          <td className="border p-2">{log.entity_type}</td>
+                          <td className="border p-2">{log.entity_id || "-"}</td>
+                          <td className="border p-2">{log.details || "-"}</td>
+                          <td className="border p-2">
+                            {new Date(log.created_at).toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {auditLogs.length === 0 && (
+                  <p className="mt-4 text-gray-500">No audit logs found.</p>
+                )}
               </div>
             )}
 
