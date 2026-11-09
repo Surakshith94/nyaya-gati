@@ -13,7 +13,7 @@ from backend.app.api.petitions import router as petitions_router  # Import the p
 from backend.app.api.audit_logs import router as audit_logs_router  # Import the audit logs router
 from backend.app.api.fairness import router as fairness_router  # Import the fairness router
 from backend.app.api import early_warning
-
+from backend.app.api import what_if
 
 app = FastAPI(
     title="NYAYA-GATI API",
@@ -41,7 +41,7 @@ app.include_router(petitions_router)  # Include the petitions router for petitio
 app.include_router(audit_logs_router)  # Include the audit logs router for audit log management endpoints
 app.include_router(fairness_router)  # Include the fairness router for fairness evaluation endpoints
 app.include_router(early_warning.router)
-
+app.include_router(what_if.router)
 
 @app.get("/health")
 def health():
