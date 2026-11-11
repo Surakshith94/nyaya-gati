@@ -14,13 +14,13 @@ from backend.app.schemas.petition import (
 from backend.app.schemas.rbac import Permission
 from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.petition_service import PetitionService
-
+from backend.app.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/petitions", tags=["Petitions"])
 
 petition_service = PetitionService()
 audit_log_service = AuditLogService()
-
+notification_service = NotificationService()
 
 @router.post("/", response_model=PetitionResponse)
 def create_petition(
@@ -47,6 +47,20 @@ def create_petition(
         entity_id=str(petition.id),
         details=f"Petition {petition.petition_number} created",
     )
+    notification_service.create(
+        db=db,
+        user_id=current_user.id,
+        case_id=petition.case_id,
+        notification_type="PETITION_SUBMITTED",
+        title="Petition Submitted",
+        message=(
+            f"Petition {petition.petition_number} "
+            f"has been submitted."
+        ),
+    )
+    db.commit()
+
+
 
     return petition
 
@@ -134,7 +148,22 @@ def update_petition(
         details=f"Petition {updated_petition.petition_number} updated",
     )
 
-    return updated_petition
+    if updated_petition.status == "REJECTED":
+        notification_service.create(
+            db=db,
+            user_id=current_user.id,
+            case_id=updated_petition.case_id,
+            notification_type="PETITION_REJECTED",
+            title="Petition Rejected",
+            message=(
+                f"Petition {updated_petition.petition_number} "
+                f"has been rejected."
+            ),
+        )
+
+        db.commit()
+
+        return updated_petition
 
 @router.post(
     "/{petition_id}/resubmit",
@@ -172,6 +201,21 @@ def resubmit_petition(
             entity_id=str(updated_petition.id),
             details=f"Petition {updated_petition.petition_number} resubmitted",
         )
+
+        notification_service.create(
+            db=db,
+            user_id=current_user.id,
+            case_id=updated_petition.case_id,
+            notification_type="PETITION_RESUBMITTED",
+            title="Petition Resubmitted",
+            message=(
+                f"Petition {updated_petition.petition_number} "
+                f"has been resubmitted."
+            ),
+        )
+
+        db.commit()
+
 
         return updated_petition
     except ValueError as exc:

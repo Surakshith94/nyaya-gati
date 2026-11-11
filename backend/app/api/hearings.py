@@ -15,12 +15,14 @@ from backend.app.schemas.hearing import (
 from backend.app.schemas.rbac import Permission
 from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.hearing_service import HearingService
-
+from backend.app.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/hearings", tags=["Hearings"])
 
 hearing_service = HearingService()
 audit_log_service = AuditLogService()
+notification_service = NotificationService()
+
 
 @router.post("/", response_model=HearingResponse)
 def create_hearing(
@@ -48,6 +50,20 @@ def create_hearing(
         entity_id=str(hearing.id),
         details=f"Hearing created for case {hearing.case_id}",
     )
+
+    notification_service.create(
+        db=db,
+        user_id=current_user.id,
+        case_id=hearing.case_id,
+        notification_type="HEARING_SCHEDULED",
+        title="Hearing Scheduled",
+        message=(
+            f"Hearing scheduled for case {hearing.case_id} "
+            f"on {hearing.hearing_date}."
+        ),
+    )
+
+    db.commit()
 
     return hearing
 

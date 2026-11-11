@@ -14,6 +14,8 @@ from backend.app.api.audit_logs import router as audit_logs_router  # Import the
 from backend.app.api.fairness import router as fairness_router  # Import the fairness router
 from backend.app.api import early_warning
 from backend.app.api import what_if
+from backend.app.api.notifications import router as notifications_router
+from backend.app.api import workflow
 
 app = FastAPI(
     title="NYAYA-GATI API",
@@ -42,6 +44,9 @@ app.include_router(audit_logs_router)  # Include the audit logs router for audit
 app.include_router(fairness_router)  # Include the fairness router for fairness evaluation endpoints
 app.include_router(early_warning.router)
 app.include_router(what_if.router)
+app.include_router(notifications_router)
+app.include_router(workflow.router)
+
 
 @app.get("/health")
 def health():

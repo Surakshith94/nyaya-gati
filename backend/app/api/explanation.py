@@ -79,3 +79,37 @@ def explain_case_for_case(
             status_code=404,
             detail=str(exc),
         )
+
+
+@router.get(
+    "/cases/{case_id}/decision",
+)
+def explain_case_decision(
+    case_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.VIEW_EXPLANATION)
+    ),
+):
+    try:
+        result = explanation_service.explain_case_decision(
+            db,
+            case_id,
+        )
+
+        audit_log_service.create_log(
+            db=db,
+            user_id=current_user.id,
+            action="EXPLAIN",
+            entity_type="CASE",
+            entity_id=case_id,
+            details="Unified case decision explanation generated",
+        )
+
+        return result
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=str(exc),
+        )

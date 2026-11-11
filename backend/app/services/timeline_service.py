@@ -35,6 +35,72 @@ class TimelinePredictionService:
 
         self.model = joblib.load(model_path)
 
+    def get_feature_importance(self) -> list[dict]:
+        preprocessor = self.model.named_steps["preprocessor"]
+        regressor = self.model.named_steps["regressor"]
+
+        feature_names = preprocessor.get_feature_names_out()
+        importances = regressor.feature_importances_
+
+        importance_map = {
+            "case_age_days": 0.0,
+            "hearing_count_so_far": 0.0,
+            "days_since_last_hearing": 0.0,
+            "has_hearings": 0.0,
+            "case_type": 0.0,
+            "case_category": 0.0,
+            "case_nature": 0.0,
+        }
+
+        for feature_name, importance in zip(
+            feature_names,
+            importances,
+        ):
+            if feature_name.startswith("numeric__"):
+                original_name = feature_name.replace(
+                    "numeric__",
+                    "",
+                    1,
+                )
+                importance_map[original_name] += float(
+                    importance
+                )
+
+            elif feature_name.startswith("categorical__"):
+                categorical_name = feature_name.replace(
+                    "categorical__",
+                    "",
+                    1,
+                )
+
+                for original_name in (
+                    "case_type",
+                    "case_category",
+                    "case_nature",
+                ):
+                    if categorical_name.startswith(
+                        original_name + "_"
+                    ):
+                        importance_map[original_name] += float(
+                            importance
+                        )
+                        break
+
+        results = [
+            {
+                "feature": feature,
+                "importance": round(importance, 4),
+            }
+            for feature, importance in importance_map.items()
+        ]
+
+        results.sort(
+            key=lambda item: item["importance"],
+            reverse=True,
+        )
+
+        return results
+
     def predict(
         self,
         *,
@@ -72,14 +138,14 @@ class TimelinePredictionService:
             predicted_duration,
         )
 
-        estimated_disposal_date = (
-            snapshot_date
-            + timedelta(days=round(predicted_duration))
-        )
-
         remaining_duration = max(
             0.0,
             predicted_duration - case_age_days,
+        )
+
+        estimated_disposal_date = (
+            snapshot_date
+            + timedelta(days=round(remaining_duration))
         )
 
         return {
