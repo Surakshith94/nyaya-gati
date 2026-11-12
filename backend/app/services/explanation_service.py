@@ -3,6 +3,7 @@ from backend.app.schemas.merit import MeritScoreRequest
 from backend.app.schemas.urgency import UrgencyScoreRequest
 from backend.app.services.merit_service import MeritScoringService
 from backend.app.services.urgency_service import UrgencyScoringService
+from backend.app.services.case_decision_service import CaseDecisionService
 from sqlalchemy.orm import Session
 
 from backend.app.models.case import Case
@@ -141,183 +142,100 @@ class ExplanationService:
         db: Session,
         case_id,
     ) -> dict:
-        from datetime import date
-
-        from backend.app.models.prioritization import CasePrioritization
-        from backend.app.models.timeline_prediction import TimelinePrediction
-        from backend.app.services.early_warning_service import EarlyWarningService
-        from backend.app.services.workflow_service import WorkflowOptimizationService
-        from sqlalchemy import desc
-
-        case = db.get(Case, case_id)
-
-        if case is None:
-            raise ValueError("Case not found")
-
-        prioritization = (
-            db.query(CasePrioritization)
-            .filter(CasePrioritization.case_id == case_id)
-            .order_by(desc(CasePrioritization.created_at))
-            .first()
-        )
-
-        if prioritization is None:
-            raise ValueError("No prioritization found for case")
-
-        timeline = (
-            db.query(TimelinePrediction)
-            .filter(TimelinePrediction.case_id == case_id)
-            .order_by(
-                desc(TimelinePrediction.snapshot_date),
-                desc(TimelinePrediction.created_at),
-            )
-            .first()
-        )
-
-        predicted_remaining_days = (
-            timeline.predicted_remaining_duration_days
-            if timeline is not None
-            else 0.0
-        )
+        decision_service = CaseDecisionService()
+        decision = decision_service.get_case_decision(db, case_id)
 
         timeline_service = TimelinePredictionService()
         timeline_model_importance = (
             timeline_service.get_feature_importance()
         )
 
-        today = date.today()
-        case_age_days = max(
-            0,
-            (today - case.filing_date).days,
-        )
-
-        from backend.app.models.hearing import Hearing
-
-        hearings = (
-            db.query(Hearing)
-            .filter(Hearing.case_id == case_id)
-            .all()
-        )
-
-        hearing_count = len(hearings)
-
-        if hearings:
-            latest_hearing_date = max(
-                hearing.hearing_date for hearing in hearings
-            )
-            days_since_last_hearing = max(
-                0,
-                (today - latest_hearing_date).days,
-            )
-        else:
-            days_since_last_hearing = case_age_days
-
-        early_warning_service = EarlyWarningService()
-
-        warning_result = early_warning_service.assess(
-            case_age_days=case_age_days,
-            predicted_remaining_days=predicted_remaining_days,
-            days_since_last_hearing=days_since_last_hearing,
-            hearing_count=hearing_count,
-        )
-
-        workflow_service = WorkflowOptimizationService()
-
-        workflow_result = workflow_service.recommend(
-            final_priority=prioritization.final_priority,
-            risk_level=warning_result["risk_level"],
-            case_age_days=case_age_days,
-            days_since_last_hearing=days_since_last_hearing,
-            predicted_remaining_days=predicted_remaining_days,
-            hearing_count=hearing_count,
-        )
-
         factors = [
             ExplanationFactor(
                 feature="merit_score",
-                value=prioritization.merit_score,
+                value=decision["merit_score"],
                 contribution=0.0,
                 explanation=(
-                    f"Merit score is {prioritization.merit_score:.2f}, "
-                    f"resulting in {prioritization.merit_decision}."
+                    f"Merit score is {decision['merit_score']:.2f}, "
+                    f"resulting in {decision['merit_decision']}."
                 ),
             ),
             ExplanationFactor(
                 feature="urgency_score",
-                value=prioritization.urgency_score,
+                value=decision["urgency_score"],
                 contribution=0.0,
                 explanation=(
-                    f"Urgency score is {prioritization.urgency_score:.2f}, "
-                    f"resulting in {prioritization.urgency_priority}."
+                    f"Urgency score is {decision['urgency_score']:.2f}, "
+                    f"resulting in {decision['urgency_priority']}."
                 ),
             ),
             ExplanationFactor(
                 feature="case_age_days",
-                value=float(case_age_days),
+                value=float(decision["case_age_days"]),
                 contribution=0.0,
                 explanation=(
-                    f"Case has been pending for {case_age_days} days."
+                    f"Case has been pending for "
+                    f"{decision['case_age_days']} days."
                 ),
             ),
             ExplanationFactor(
                 feature="hearing_count",
-                value=float(hearing_count),
+                value=float(decision["hearing_count"]),
                 contribution=0.0,
                 explanation=(
-                    f"Case has {hearing_count} recorded hearing(s)."
+                    f"Case has {decision['hearing_count']} "
+                    f"recorded hearing(s)."
                 ),
             ),
             ExplanationFactor(
                 feature="days_since_last_hearing",
-                value=float(days_since_last_hearing),
+                value=float(decision["days_since_last_hearing"]),
                 contribution=0.0,
                 explanation=(
-                    f"{days_since_last_hearing} days have passed "
-                    f"since the latest hearing."
+                    f"{decision['days_since_last_hearing']} days have "
+                    f"passed since the latest hearing."
                 ),
             ),
             ExplanationFactor(
                 feature="predicted_remaining_days",
-                value=float(predicted_remaining_days),
+                value=float(decision["predicted_remaining_days"]),
                 contribution=0.0,
                 explanation=(
-                    f"Timeline ML predicts approximately "
-                    f"{predicted_remaining_days:.2f} remaining days."
+                    "Timeline ML predicts approximately "
+                    f"{decision['predicted_remaining_days']:.2f} "
+                    "remaining days."
                 ),
             ),
         ]
 
         warning_text = (
             "No early-warning indicators were triggered."
-            if not warning_result["warnings"]
-            else " ".join(warning_result["warnings"])
+            if not decision["warnings"]
+            else " ".join(decision["warnings"])
         )
 
         summary = (
-            f"NYAYA-GATI assigned {prioritization.final_priority} priority "
-            f"with a merit score of {prioritization.merit_score:.2f} "
-            f"and urgency score of {prioritization.urgency_score:.2f}. "
+            f"NYAYA-GATI assigned {decision['final_priority']} priority "
+            f"with a merit score of {decision['merit_score']:.2f} "
+            f"and urgency score of {decision['urgency_score']:.2f}. "
             f"The predicted remaining duration is "
-            f"{predicted_remaining_days:.2f} days. "
-            f"Early-warning risk is {warning_result['risk_level']}. "
+            f"{decision['predicted_remaining_days']:.2f} days. "
+            f"Early-warning risk is {decision['risk_level']}. "
             f"Recommended workflow action is "
-            f"{workflow_result['recommended_action']}. "
+            f"{decision['recommended_action']}. "
             f"{warning_text}"
         )
 
         return {
-            "case_id": str(case_id),
-            "merit_score": prioritization.merit_score,
-            "urgency_score": prioritization.urgency_score,
-            "final_priority": prioritization.final_priority,
-            "risk_level": warning_result["risk_level"],
-            "warnings": warning_result["warnings"],
-            "recommended_action": workflow_result["recommended_action"],
-            "workflow_reason": workflow_result["reason"],
-            "predicted_remaining_days": round(
-                predicted_remaining_days,
-                2,
-            ),
+            "case_id": decision["case_id"],
+            "merit_score": decision["merit_score"],
+            "urgency_score": decision["urgency_score"],
+            "final_priority": decision["final_priority"],
+            "risk_level": decision["risk_level"],
+            "warnings": decision["warnings"],
+            "recommended_action": decision["recommended_action"],
+            "workflow_reason": decision["workflow_reason"],
+            "predicted_remaining_days": decision["predicted_remaining_days"],
             "timeline_model_importance": timeline_model_importance,
             "factors": factors,
             "summary": summary,
