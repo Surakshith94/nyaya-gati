@@ -58,7 +58,7 @@ def get_workflow_recommendation(
             date.today() - latest_hearing_date
         ).days
     else:
-        days_since_last_hearing = 0
+        days_since_last_hearing = case_age_days
 
     if case.filing_date:
         case_age_days = (
