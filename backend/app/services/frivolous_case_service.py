@@ -6,14 +6,20 @@ import joblib
 
 BASE_DIR = Path(__file__).resolve().parents[3]
 
-MODEL_PATH = (
-    BASE_DIR
-    / "ml"
-    / "models"
-    / "classification"
-    / "xgboost_leakage_safe.joblib"
-)
+MODEL_DIR = BASE_DIR / "ml" / "models" / "classification"
 
+MODEL_PATHS = {
+    "logistic_regression_leakage_safe":
+        MODEL_DIR / "logistic_regression_leakage_safe.joblib",
+    "svm_leakage_safe":
+        MODEL_DIR / "svm_leakage_safe.joblib",
+    "random_forest_leakage_safe":
+        MODEL_DIR / "random_forest_leakage_safe.joblib",
+    "xgboost_leakage_safe":
+        MODEL_DIR / "xgboost_leakage_safe.joblib",
+}
+
+DEFAULT_MODEL = "xgboost_leakage_safe"
 
 TARGET_PATTERNS = [
     r"\bfrivolous\b",
@@ -26,13 +32,24 @@ TARGET_PATTERNS = [
 
 
 class FrivolousCaseDetectionService:
-    def __init__(self, model_path: Path = MODEL_PATH):
-        if not model_path.exists():
-            raise FileNotFoundError(
-                f"Frivolous-case model not found: {model_path}"
-            )
+    def __init__(self, model_paths: dict[str, Path] | None = None):
+        self.model_paths = model_paths or MODEL_PATHS
+        self.models = {}
 
-        self.model = joblib.load(model_path)
+        for model_name, model_path in self.model_paths.items():
+            if not model_path.exists():
+                raise FileNotFoundError(
+                    f"Frivolous-case model not found: {model_path}"
+                )
+
+            self.models[model_name] = joblib.load(model_path)
+
+        # Preserve M1 default behavior.
+        self.model = self.models[DEFAULT_MODEL]
+
+    @property
+    def available_models(self) -> tuple[str, ...]:
+        return tuple(self.models.keys())
 
     @staticmethod
     def mask_target_terms(text: str) -> str:
@@ -83,17 +100,29 @@ class FrivolousCaseDetectionService:
             "of frivolous/abusive classification."
         )
 
-    def predict(self, text: str) -> dict:
+    def predict(
+        self,
+        text: str,
+        model_name: str = DEFAULT_MODEL,
+    ) -> dict:
         if text is None or not str(text).strip():
             raise ValueError(
                 "Case text is required for frivolous-case detection."
             )
 
-        original_text = str(text)
-        masked_text = self.mask_target_terms(original_text)
+        if model_name not in self.models:
+            available = ", ".join(self.available_models)
+
+            raise ValueError(
+                f"Unknown classification model: {model_name}. "
+                f"Available models: {available}"
+            )
+
+        masked_text = self.mask_target_terms(str(text))
+        model = self.models[model_name]
 
         probability = float(
-            self.model.predict_proba(
+            model.predict_proba(
                 [masked_text]
             )[0][1]
         )
@@ -103,9 +132,7 @@ class FrivolousCaseDetectionService:
             min(1.0, probability),
         )
 
-        classification = self._classification(
-            probability
-        )
+        classification = self._classification(probability)
 
         return {
             "frivolous_probability": round(
@@ -119,4 +146,5 @@ class FrivolousCaseDetectionService:
                 probability,
                 classification,
             ),
+            "model": model_name,
         }

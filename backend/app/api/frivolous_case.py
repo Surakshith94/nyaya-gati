@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-
+from fastapi import APIRouter, Depends, HTTPException, Query
 from backend.app.auth.permissions import require_permission
 from backend.app.db.session import get_db
 from backend.app.models.case import Case
@@ -32,6 +32,7 @@ audit_log_service = AuditLogService()
 )
 def assess_case(
     case_id: UUID,
+    model: str = Query(default="xgboost_leakage_safe"),
     db: Session = Depends(get_db),
     current_user: User = Depends(
         require_permission(Permission.VIEW_CASES)
@@ -65,7 +66,10 @@ def assess_case(
         )
 
     try:
-        result = frivolous_case_service.predict(case_text)
+        result = frivolous_case_service.predict(
+            case_text,
+            model_name=model,
+        )
 
     except ValueError as exc:
         raise HTTPException(
@@ -81,6 +85,7 @@ def assess_case(
         entity_id=case_id,
         details=(
             "Frivolous/abusive case assessment generated "
+            f"using model={result['model']} "
             f"with classification={result['classification']} "
             f"and probability={result['frivolous_probability']}"
         ),
@@ -95,5 +100,5 @@ def assess_case(
             "human_oversight_required"
         ],
         "explanation": result["explanation"],
-        "model": "xgboost_leakage_safe",
+        "model": result["model"],
     }
