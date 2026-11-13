@@ -14,7 +14,7 @@ from uuid import UUID
 from fastapi import HTTPException
 from backend.app.db.session import get_db
 from backend.app.services.audit_log_service import AuditLogService
-
+from backend.app.services.notification_service import NotificationService
 
 router = APIRouter(
     prefix="/explanation",
@@ -96,6 +96,25 @@ def explain_case_decision(
             db,
             case_id,
         )
+        
+        if (
+            result["final_priority"] in {"CRITICAL", "HIGH"}
+            or result["risk_level"] == "HIGH"
+        ):
+            NotificationService.create(
+                db,
+                user_id=current_user.id,
+                case_id=case_id,
+                notification_type="CASE_ALERT",
+                title="Case requires attention",
+                message=(
+                    f"Case has {result['final_priority']} priority "
+                    f"and {result['risk_level']} early-warning risk. "
+                    f"Recommended action: "
+                    f"{result['recommended_action']}."
+                ),
+            )
+            db.commit()
 
         audit_log_service.create_log(
             db=db,
