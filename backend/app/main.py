@@ -16,6 +16,7 @@ from backend.app.api import early_warning
 from backend.app.api import what_if
 from backend.app.api.notifications import router as notifications_router
 from backend.app.api import workflow
+from backend.app.api.frivolous_case import router as frivolous_case_router
 
 app = FastAPI(
     title="NYAYA-GATI API",
@@ -46,7 +47,7 @@ app.include_router(early_warning.router)
 app.include_router(what_if.router)
 app.include_router(notifications_router)
 app.include_router(workflow.router)
-
+app.include_router(frivolous_case_router)
 
 @app.get("/health")
 def health():
