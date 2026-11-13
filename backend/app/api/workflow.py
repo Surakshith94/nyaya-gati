@@ -1,15 +1,23 @@
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from backend.app.auth.permissions import require_permission
 from backend.app.db.dependencies import get_db
 from backend.app.models.case import Case
+from backend.app.models.hearing import Hearing
+from backend.app.models.prioritization import CasePrioritization
+from backend.app.models.timeline_prediction import TimelinePrediction
 from backend.app.models.user import User
 from backend.app.schemas.rbac import Permission
 from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.case_decision_service import CaseDecisionService
+from backend.app.services.early_warning_service import EarlyWarningService
+from backend.app.services.workflow_service import WorkflowOptimizationService
+
 
 router = APIRouter(
     prefix="/workflow",
@@ -17,6 +25,8 @@ router = APIRouter(
 )
 
 case_decision_service = CaseDecisionService()
+early_warning_service = EarlyWarningService()
+workflow_service = WorkflowOptimizationService()
 audit_log_service = AuditLogService()
 
 
