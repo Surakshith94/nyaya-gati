@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 from backend.app.models.case import Case
 from backend.app.models.courtroom import Courtroom
 from backend.app.models.hearing import Hearing
+from backend.app.models.timeline_prediction import TimelinePrediction
 from backend.app.models.user import User
+from backend.app.services.timeline_service import TimelinePredictionService
 
 
 class HearingSchedulingError(ValueError):
@@ -13,6 +15,8 @@ class HearingSchedulingError(ValueError):
 
 
 class HearingService:
+    
+    timeline_service = TimelinePredictionService()
     def _validate_scheduling(
         self,
         db: Session,
@@ -130,6 +134,94 @@ class HearingService:
                     "Judge conflict: the selected judge "
                     "already has an overlapping hearing"
                 )
+                
+    def _recalculate_timeline_after_outcome(
+        self,
+        db: Session,
+        hearing: Hearing,
+    ) -> TimelinePrediction:
+        case = db.get(Case, hearing.case_id)
+
+        if case is None:
+            raise ValueError("Case not found")
+
+        hearings = (
+            db.query(Hearing)
+            .filter(Hearing.case_id == case.id)
+            .order_by(Hearing.hearing_date.asc())
+            .all()
+        )
+
+        today = date.today()
+
+        if case.filing_date is not None:
+            case_age_days = max(
+                0,
+                (today - case.filing_date).days,
+            )
+        else:
+            case_age_days = 0
+
+        hearing_count = len(hearings)
+
+        latest_hearing_date = max(
+            (item.hearing_date for item in hearings),
+            default=None,
+        )
+
+        if latest_hearing_date is None:
+            days_since_last_hearing = 0
+        else:
+            days_since_last_hearing = max(
+                0,
+                (today - latest_hearing_date).days,
+            )
+
+        prediction = self.timeline_service.predict(
+            case_type=case.case_type,
+            case_category=case.category or "GENERAL",
+            case_nature="REGULAR",
+            case_age_days=case_age_days,
+            hearing_count_so_far=hearing_count,
+            days_since_last_hearing=days_since_last_hearing,
+            has_hearings=1 if hearing_count > 0 else 0,
+            snapshot_date=today,
+        )
+
+        timeline_prediction = TimelinePrediction(
+            case_id=case.id,
+            snapshot_date=today,
+            predicted_total_duration_days=prediction[
+                "predicted_total_duration_days"
+            ],
+            predicted_remaining_duration_days=prediction[
+                "predicted_remaining_duration_days"
+            ],
+            estimated_disposal_date=prediction[
+                "estimated_disposal_date"
+            ],
+            confidence_interval_lower_days=prediction[
+                "confidence_interval_lower_days"
+            ],
+            confidence_interval_upper_days=prediction[
+                "confidence_interval_upper_days"
+            ],
+            confidence_level=prediction[
+                "confidence_level"
+            ],
+            estimated_disposal_date_lower=prediction[
+                "estimated_disposal_date_lower"
+            ],
+            estimated_disposal_date_upper=prediction[
+                "estimated_disposal_date_upper"
+            ],
+            model_name="ncltm_timeline_gb_absolute_error",
+            model_version="1.0",
+        )
+
+        db.add(timeline_prediction)
+
+        return timeline_prediction
 
     def create_hearing(
         self,
@@ -244,6 +336,12 @@ class HearingService:
             judge_id=new_judge_id,
             exclude_hearing_id=hearing.id,
         )
+        
+        outcome_recorded = (
+            not hearing.outcome
+            and outcome is not None
+            and bool(outcome.strip())
+        )
 
         if hearing_date is not None:
             hearing.hearing_date = hearing_date
@@ -271,6 +369,12 @@ class HearingService:
 
         if judge_id is not None:
             hearing.judge_id = judge_id
+            
+        if outcome_recorded:
+            self._recalculate_timeline_after_outcome(
+                db=db,
+                hearing=hearing,
+            )
 
         db.commit()
         db.refresh(hearing)
