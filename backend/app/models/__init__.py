@@ -5,8 +5,10 @@ from backend.app.models.merit_score import MeritScore
 from backend.app.models.prioritization import CasePrioritization
 from backend.app.models.explanation import CaseExplanation
 from backend.app.models.notification import Notification
+from backend.app.models.courtroom import Courtroom
 
 __all__ = [
     "Case",
     "User",
+    "Courtroom",
 ]
