@@ -35,6 +35,13 @@ def test_prepare_timeline_dataset():
             "days_since_last_hearing": i,
             "has_hearings": True,
             "actual_case_duration_days": i * 50,
+            "hearing_rate_per_100_days": 1.0,
+            "average_hearing_interval_days": 30.0,
+            "recent_hearing_interval_days": 30.0,
+            "hearing_count_per_100_days": 1.0,
+            "recent_interval_ratio": 1.0,
+            "hearing_interval_trend": 0.0,
+            "hearing_count_age_interaction": i * (i * 10),
         })
 
     df = pd.DataFrame(rows)

@@ -28,8 +28,10 @@ NUMERIC_FEATURES = [
     "hearing_count_so_far",
     "days_since_last_hearing",
     "has_hearings",
+    "hearing_rate_per_100_days",
+    "average_hearing_interval_days",
+    "recent_hearing_interval_days",
 ]
-
 
 def train_total_duration_model(train_df, validation_df):
     train = train_df.copy()

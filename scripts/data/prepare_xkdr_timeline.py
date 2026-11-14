@@ -1,13 +1,15 @@
+import sys
 from pathlib import Path
 
 import pandas as pd
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(BASE_DIR))
 
 from ml.features.prepare_timeline_dataset import (
     prepare_timeline_dataset,
 )
 
-
-BASE_DIR = Path(__file__).resolve().parents[2]
 
 INPUT_DIR = BASE_DIR / "data" / "processed" / "xkdr"
 OUTPUT_DIR = INPUT_DIR / "timeline"
@@ -17,7 +19,7 @@ def save_split(
     name: str,
     split_name: str,
     X: pd.DataFrame,
-    y: pd.Series,
+    targets: pd.DataFrame,
 ) -> None:
     OUTPUT_DIR.mkdir(
         parents=True,
@@ -25,7 +27,18 @@ def save_split(
     )
 
     output = X.copy()
-    output["target_actual_case_duration_days"] = y.values
+
+    output["remaining_hearings"] = (
+        targets["remaining_hearings"].values
+    )
+
+    output["remaining_hearings_bucket"] = (
+        targets["remaining_hearings_bucket"].values
+    )
+
+    output["target_actual_case_duration_days"] = (
+        targets["actual_case_duration_days"].values
+    )
 
     path = (
         OUTPUT_DIR
@@ -40,6 +53,16 @@ def save_split(
     print(
         f"{split_name.upper()}: "
         f"{len(output):,} rows → {path}"
+    )
+
+    print("Remaining-hearing buckets:")
+
+    print(
+        output[
+            "remaining_hearings_bucket"
+        ]
+        .value_counts()
+        .sort_index()
     )
 
 
@@ -58,28 +81,12 @@ def process_dataset(name: str) -> None:
 
     prepared = prepare_timeline_dataset(df)
 
-    print("\nFeature columns:")
-    print(list(prepared["train"][0].columns))
-
-    for split_name, (X, y) in prepared.items():
+    for split_name, (X, targets) in prepared.items():
         save_split(
             name,
             split_name,
             X,
-            y,
-        )
-
-        print(
-            f"Target mean: {y.mean():.2f}"
-        )
-        print(
-            f"Target median: {y.median():.2f}"
-        )
-        print(
-            f"Target min: {y.min():.0f}"
-        )
-        print(
-            f"Target max: {y.max():.0f}"
+            targets,
         )
 
 

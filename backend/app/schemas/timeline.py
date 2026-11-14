@@ -3,7 +3,8 @@ from uuid import UUID
 from typing import List as TypingList
 from narwhals import List
 from pydantic import BaseModel, Field
-
+from typing import List as TypingList
+from narwhals import List
 
 class TimelinePredictionRequest(BaseModel):
     case_id: UUID
@@ -23,6 +24,11 @@ class TimelinePredictionResponse(BaseModel):
     predicted_total_duration_days: float
     predicted_remaining_duration_days: float
     estimated_disposal_date: date
+    confidence_interval_lower_days: float
+    confidence_interval_upper_days: float
+    confidence_level: float
+    estimated_disposal_date_lower: date
+    estimated_disposal_date_upper: date
 
 class TimelinePredictionHistoryItem(BaseModel):
     id: UUID
@@ -30,6 +36,11 @@ class TimelinePredictionHistoryItem(BaseModel):
     predicted_total_duration_days: float
     predicted_remaining_duration_days: float
     estimated_disposal_date: date
+    confidence_interval_lower_days: float
+    confidence_interval_upper_days: float
+    confidence_level: float
+    estimated_disposal_date_lower: date
+    estimated_disposal_date_upper: date
     model_name: str
     model_version: str
     created_at: datetime
@@ -46,6 +57,11 @@ class TimelinePredictionDetailResponse(BaseModel):
     predicted_total_duration_days: float
     predicted_remaining_duration_days: float
     estimated_disposal_date: date
+    confidence_interval_lower_days: float
+    confidence_interval_upper_days: float
+    confidence_level: float
+    estimated_disposal_date_lower: date
+    estimated_disposal_date_upper: date
     model_name: str
     model_version: str
     created_at: datetime

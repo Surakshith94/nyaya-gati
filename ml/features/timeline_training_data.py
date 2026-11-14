@@ -9,6 +9,13 @@ FEATURE_COLUMNS = [
     "hearing_count_so_far",
     "days_since_last_hearing",
     "has_hearings",
+    "hearing_rate_per_100_days",
+    "average_hearing_interval_days",
+    "recent_hearing_interval_days",
+    "hearing_count_per_100_days",
+    "recent_interval_ratio",
+    "hearing_interval_trend",
+    "hearing_count_age_interaction",
 ]
 
 TARGET_COLUMN = "actual_case_duration_days"

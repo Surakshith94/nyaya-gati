@@ -25,6 +25,9 @@ FEATURE_COLUMNS = [
     "has_hearings",
 ]
 
+CONFIDENCE_LEVEL = 0.90
+CONFIDENCE_INTERVAL_RADIUS_DAYS = 41.475338587415095
+
 
 class TimelinePredictionService:
     def __init__(self, model_path: Path = MODEL_PATH):
@@ -142,6 +145,30 @@ class TimelinePredictionService:
             0.0,
             predicted_duration - case_age_days,
         )
+        
+        confidence_interval_lower_days = max(
+            0.0,
+            remaining_duration - CONFIDENCE_INTERVAL_RADIUS_DAYS,
+        )
+
+        confidence_interval_upper_days = (
+            remaining_duration
+            + CONFIDENCE_INTERVAL_RADIUS_DAYS
+        )
+
+        estimated_disposal_date_lower = (
+            snapshot_date
+            + timedelta(
+                days=round(confidence_interval_lower_days)
+            )
+        )
+
+        estimated_disposal_date_upper = (
+            snapshot_date
+            + timedelta(
+                days=round(confidence_interval_upper_days)
+            )
+        )
 
         estimated_disposal_date = (
             snapshot_date
@@ -158,4 +185,19 @@ class TimelinePredictionService:
                 2,
             ),
             "estimated_disposal_date": estimated_disposal_date,
+            "confidence_interval_lower_days": round(
+                confidence_interval_lower_days,
+                2,
+            ),
+            "confidence_interval_upper_days": round(
+                confidence_interval_upper_days,
+                2,
+            ),
+            "confidence_level": CONFIDENCE_LEVEL,
+            "estimated_disposal_date_lower": (
+                estimated_disposal_date_lower
+            ),
+            "estimated_disposal_date_upper": (
+                estimated_disposal_date_upper
+            ),
         }

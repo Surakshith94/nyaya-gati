@@ -55,6 +55,44 @@ def test_creates_one_snapshot_per_hearing():
         result.iloc[0]["actual_case_duration_days"]
         == 91
     )
+    
+    assert round(
+        result.iloc[0]["hearing_count_per_100_days"],
+        6,
+    ) == round(100 / 9, 6)
+
+    assert round(
+        result.iloc[1]["hearing_count_per_100_days"],
+        6,
+    ) == round(200 / 45, 6)
+
+    assert round(
+        result.iloc[2]["hearing_count_per_100_days"],
+        6,
+    ) == round(300 / 79, 6)
+    assert round(
+        result.iloc[2]["hearing_count_per_100_days"],
+        6,
+    ) == round(
+        300 / 79,
+        6,
+    )
+
+    assert result.iloc[0]["recent_interval_ratio"] == 0
+    assert result.iloc[1]["recent_interval_ratio"] == 1
+    assert round(result.iloc[2]["recent_interval_ratio"], 6) == round(
+        34 / 35,
+        6,
+    )
+
+    assert result.iloc[0]["hearing_interval_trend"] == 0
+    assert result.iloc[1]["hearing_interval_trend"] == 0
+    assert result.iloc[2]["hearing_interval_trend"] == -2
+    
+
+    assert result.iloc[0]["hearing_count_age_interaction"] == 9
+    assert result.iloc[1]["hearing_count_age_interaction"] == 90
+    assert result.iloc[2]["hearing_count_age_interaction"] == 237
 
 
 def test_excludes_hearings_after_disposal():

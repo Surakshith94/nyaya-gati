@@ -13,6 +13,13 @@ SNAPSHOT_COLUMNS = [
     "days_since_last_hearing",
     "has_hearings",
     "actual_case_duration_days",
+    "hearing_rate_per_100_days",
+    "average_hearing_interval_days",
+    "recent_hearing_interval_days",
+    "hearing_count_per_100_days",
+    "recent_interval_ratio",
+    "hearing_interval_trend",
+    "hearing_count_age_interaction",
 ]
 
 
@@ -69,7 +76,7 @@ def build_xkdr_hearing_snapshots(
         subset=["hearing_date"]
     ).copy()
 
-        # Remove exact duplicate hearing records from the snapshot timeline.
+    # Remove exact duplicate hearing records from the snapshot timeline.
     # Raw data remains untouched.
     hearings = hearings.drop_duplicates().copy()
 
@@ -79,8 +86,6 @@ def build_xkdr_hearing_snapshots(
         (hearings["hearing_date"] >= hearings["filing_date"])
         & (hearings["hearing_date"] <= hearings["disposal_date"])
     ].copy()
-
-    
 
     hearings = hearings.sort_values(
         ["filing_no", "hearing_date"]
@@ -97,6 +102,7 @@ def build_xkdr_hearing_snapshots(
         ].iloc[0]
 
         previous_hearing = None
+        hearing_intervals = []
 
         for hearing_number, (_, hearing) in enumerate(
             case_hearings.iterrows(),
@@ -110,6 +116,56 @@ def build_xkdr_hearing_snapshots(
                 days_since_last_hearing = (
                     snapshot_date - previous_hearing
                 ).days
+                hearing_intervals.append(days_since_last_hearing)
+
+            case_age_days = (
+                snapshot_date - case["filing_date"]
+            ).days
+
+            if case_age_days > 0:
+                hearing_rate_per_100_days = (
+                    hearing_number / case_age_days
+                ) * 100
+            else:
+                hearing_rate_per_100_days = float(hearing_number)
+
+            if hearing_intervals:
+                average_hearing_interval_days = (
+                    sum(hearing_intervals)
+                    / len(hearing_intervals)
+                )
+            else:
+                average_hearing_interval_days = 0.0
+
+            recent_hearing_interval_days = (
+                days_since_last_hearing
+            )
+
+            # Additional temporal progression features.
+            hearing_count_per_100_days = (
+                hearing_number / max(case_age_days, 1)
+            ) * 100
+
+            if average_hearing_interval_days > 0:
+                recent_interval_ratio = (
+                    recent_hearing_interval_days
+                    / average_hearing_interval_days
+                )
+            else:
+                recent_interval_ratio = 0.0
+
+            if len(hearing_intervals) >= 2:
+                previous_interval = hearing_intervals[-2]
+                current_interval = hearing_intervals[-1]
+                hearing_interval_trend = (
+                    current_interval - previous_interval
+                )
+            else:
+                hearing_interval_trend = 0.0
+                
+            hearing_count_age_interaction = (
+                hearing_number * case_age_days
+            )
 
             snapshots.append({
                 "filing_no": filing_no,
@@ -118,12 +174,19 @@ def build_xkdr_hearing_snapshots(
                 "case_category": case["case_category"],
                 "case_status": case["case_status"],
                 "case_nature": case["case_nature"],
-                "case_age_days": (
-                    snapshot_date - case["filing_date"]
-                ).days,
+                "case_age_days": case_age_days,
                 "hearing_count_so_far": hearing_number,
                 "days_since_last_hearing": days_since_last_hearing,
                 "has_hearings": True,
+                "hearing_rate_per_100_days": hearing_rate_per_100_days,
+                "average_hearing_interval_days": average_hearing_interval_days,
+                "recent_hearing_interval_days": recent_hearing_interval_days,
+                "hearing_count_per_100_days": hearing_count_per_100_days,
+                "recent_interval_ratio": recent_interval_ratio,
+                "hearing_interval_trend": hearing_interval_trend,
+                "hearing_count_age_interaction": (
+                    hearing_count_age_interaction
+                ),
                 "actual_case_duration_days": (
                     case["actual_case_duration_days"]
                 ),

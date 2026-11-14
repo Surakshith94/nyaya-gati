@@ -1,4 +1,8 @@
 from pathlib import Path
+import sys
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(BASE_DIR))
 
 import pandas as pd
 
@@ -6,8 +10,6 @@ from ml.features.xkdr_hearing_snapshots import (
     build_xkdr_hearing_snapshots,
 )
 
-
-BASE_DIR = Path(__file__).resolve().parents[2]
 
 RAW_DIR = BASE_DIR / "data" / "raw" / "xkdr"
 OUTPUT_DIR = BASE_DIR / "data" / "processed" / "xkdr"

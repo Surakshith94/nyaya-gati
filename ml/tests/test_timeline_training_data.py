@@ -21,6 +21,13 @@ def test_training_data_excludes_leakage_columns():
             "days_since_last_hearing": 0,
             "has_hearings": True,
             "actual_case_duration_days": 91,
+            "hearing_rate_per_100_days": 3.23,
+            "average_hearing_interval_days": 0.0,
+            "recent_hearing_interval_days": 0.0,
+            "hearing_count_per_100_days": 3.23,
+            "recent_interval_ratio": 0.0,
+            "hearing_interval_trend": 0.0,
+            "hearing_count_age_interaction": 31.0,
         }
     ])
 

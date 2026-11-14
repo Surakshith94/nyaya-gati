@@ -71,6 +71,21 @@ def predict_timeline(
         estimated_disposal_date=prediction[
             "estimated_disposal_date"
         ],
+        confidence_interval_lower_days=prediction[
+            "confidence_interval_lower_days"
+        ],
+        confidence_interval_upper_days=prediction[
+            "confidence_interval_upper_days"
+        ],
+        confidence_level=prediction[
+            "confidence_level"
+        ],
+        estimated_disposal_date_lower=prediction[
+            "estimated_disposal_date_lower"
+        ],
+        estimated_disposal_date_upper=prediction[
+            "estimated_disposal_date_upper"
+        ],
         model_name="ncltm_timeline_gb_absolute_error",
         model_version="1.0",
     )
@@ -126,6 +141,11 @@ def get_timeline_history(
                 predicted_total_duration_days=prediction.predicted_total_duration_days,
                 predicted_remaining_duration_days=prediction.predicted_remaining_duration_days,
                 estimated_disposal_date=prediction.estimated_disposal_date,
+                confidence_interval_lower_days=prediction.confidence_interval_lower_days,
+                confidence_interval_upper_days=prediction.confidence_interval_upper_days,
+                confidence_level=prediction.confidence_level,
+                estimated_disposal_date_lower=prediction.estimated_disposal_date_lower,
+                estimated_disposal_date_upper=prediction.estimated_disposal_date_upper,
                 model_name=prediction.model_name,
                 model_version=prediction.model_version,
                 created_at=prediction.created_at,
@@ -161,6 +181,11 @@ def get_timeline_prediction(
         predicted_total_duration_days=prediction.predicted_total_duration_days,
         predicted_remaining_duration_days=prediction.predicted_remaining_duration_days,
         estimated_disposal_date=prediction.estimated_disposal_date,
+        confidence_interval_lower_days=prediction.confidence_interval_lower_days,
+        confidence_interval_upper_days=prediction.confidence_interval_upper_days,
+        confidence_level=prediction.confidence_level,
+        estimated_disposal_date_lower=prediction.estimated_disposal_date_lower,
+        estimated_disposal_date_upper=prediction.estimated_disposal_date_upper,
         model_name=prediction.model_name,
         model_version=prediction.model_version,
         created_at=prediction.created_at,

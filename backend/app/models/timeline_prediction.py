@@ -38,6 +38,32 @@ class TimelinePrediction(Base):
         Float,
         nullable=False,
     )
+    
+    confidence_interval_lower_days: Mapped[float] = mapped_column(
+        Float,
+        nullable=False,
+    )
+
+    confidence_interval_upper_days: Mapped[float] = mapped_column(
+        Float,
+        nullable=False,
+    )
+
+    confidence_level: Mapped[float] = mapped_column(
+        Float,
+        nullable=False,
+        default=0.90,
+    )
+
+    estimated_disposal_date_lower: Mapped[date] = mapped_column(
+        Date,
+        nullable=False,
+    )
+
+    estimated_disposal_date_upper: Mapped[date] = mapped_column(
+        Date,
+        nullable=False,
+    )
 
     estimated_disposal_date: Mapped[date] = mapped_column(
         Date,
