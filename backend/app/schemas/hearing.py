@@ -11,6 +11,10 @@ class HearingCreateRequest(BaseModel):
     status: str = Field(default="SCHEDULED", max_length=50)
     outcome: str | None = None
     notes: str | None = None
+    scheduled_start: datetime | None = None
+    duration_minutes: int = Field(default=30, ge=5, le=480)
+    courtroom_id: UUID | None = None
+    judge_id: UUID | None = None
 
 
 class HearingUpdateRequest(BaseModel):
@@ -19,7 +23,10 @@ class HearingUpdateRequest(BaseModel):
     status: str | None = Field(default=None, max_length=50)
     outcome: str | None = None
     notes: str | None = None
-
+    scheduled_start: datetime | None = None
+    duration_minutes: int | None = Field(default=None, ge=5, le=480)
+    courtroom_id: UUID | None = None
+    judge_id: UUID | None = None
 
 class HearingResponse(BaseModel):
     id: UUID
@@ -30,5 +37,8 @@ class HearingResponse(BaseModel):
     outcome: str | None
     notes: str | None
     created_at: datetime
-
+    scheduled_start: datetime | None
+    duration_minutes: int
+    courtroom_id: UUID | None
+    judge_id: UUID | None
     model_config = {"from_attributes": True}

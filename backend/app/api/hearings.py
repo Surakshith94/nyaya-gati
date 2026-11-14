@@ -2,7 +2,6 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-
 from backend.app.auth.permissions import require_permission
 from backend.app.db.session import get_db
 from backend.app.models.hearing import Hearing
@@ -14,7 +13,10 @@ from backend.app.schemas.hearing import (
 )
 from backend.app.schemas.rbac import Permission
 from backend.app.services.audit_log_service import AuditLogService
-from backend.app.services.hearing_service import HearingService
+from backend.app.services.hearing_service import (
+    HearingSchedulingError,
+    HearingService,
+)
 from backend.app.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/hearings", tags=["Hearings"])
@@ -32,16 +34,25 @@ def create_hearing(
         require_permission(Permission.UPDATE_CASE)
     ),
 ):
-    hearing = hearing_service.create_hearing(
-        db=db,
-        case_id=request.case_id,
-        hearing_date=request.hearing_date,
-        hearing_type=request.hearing_type,
-        status=request.status,
-        outcome=request.outcome,
-        notes=request.notes,
-    )
-
+    try:
+        hearing = hearing_service.create_hearing(
+            db=db,
+            case_id=request.case_id,
+            hearing_date=request.hearing_date,
+            hearing_type=request.hearing_type,
+            status=request.status,
+            outcome=request.outcome,
+            notes=request.notes,
+            scheduled_start=request.scheduled_start,
+            duration_minutes=request.duration_minutes,
+            courtroom_id=request.courtroom_id,
+            judge_id=request.judge_id,
+        )
+    except HearingSchedulingError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        )
     audit_log_service.create_log(
         db=db,
         user_id=current_user.id,
@@ -133,15 +144,25 @@ def update_hearing(
             detail="Hearing not found",
         )
 
-    updated_hearing = hearing_service.update_hearing(
-        db=db,
-        hearing=hearing,
-        hearing_date=request.hearing_date,
-        hearing_type=request.hearing_type,
-        status=request.status,
-        outcome=request.outcome,
-        notes=request.notes,
-    )
+    try:
+        updated_hearing = hearing_service.update_hearing(
+            db=db,
+            hearing=hearing,
+            hearing_date=request.hearing_date,
+            hearing_type=request.hearing_type,
+            status=request.status,
+            outcome=request.outcome,
+            notes=request.notes,
+            scheduled_start=request.scheduled_start,
+            duration_minutes=request.duration_minutes,
+            courtroom_id=request.courtroom_id,
+            judge_id=request.judge_id,
+        )
+    except HearingSchedulingError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        )
 
     audit_log_service.create_log(
         db=db,
