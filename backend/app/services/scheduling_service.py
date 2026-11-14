@@ -131,6 +131,131 @@ class SchedulingService:
 
         return True
 
+    def _resource_workloads(
+        self,
+        *,
+        hearings: list[Hearing],
+    ) -> tuple[dict, dict]:
+        """
+        Calculate current workload for each judge and courtroom.
+
+        Workload is measured as total scheduled hearing minutes.
+        Cancelled hearings and hearings without the relevant resource
+        assignment are ignored.
+        """
+        judge_workload: dict = {}
+        courtroom_workload: dict = {}
+
+        for hearing in hearings:
+            if hearing.status == "CANCELLED":
+                continue
+
+            duration = hearing.duration_minutes or 0
+
+            if hearing.judge_id is not None:
+                judge_workload[hearing.judge_id] = (
+                    judge_workload.get(hearing.judge_id, 0)
+                    + duration
+                )
+
+            if hearing.courtroom_id is not None:
+                courtroom_workload[hearing.courtroom_id] = (
+                    courtroom_workload.get(hearing.courtroom_id, 0)
+                    + duration
+                )
+
+        return judge_workload, courtroom_workload
+
+    def _resource_load_score(
+        self,
+        *,
+        judge_id,
+        courtroom_id,
+        judge_workload: dict,
+        courtroom_workload: dict,
+        duration_minutes: int,
+    ) -> int:
+        """
+        Calculate the projected combined resource load if this
+        judge/courtroom pair receives the hearing.
+        """
+        projected_judge_load = (
+            judge_workload.get(judge_id, 0)
+            + duration_minutes
+        )
+
+        projected_courtroom_load = (
+            courtroom_workload.get(courtroom_id, 0)
+            + duration_minutes
+        )
+
+        return projected_judge_load + projected_courtroom_load
+
+    def _select_best_resources(
+        self,
+        *,
+        case_id,
+        start: datetime,
+        duration_minutes: int,
+        courtrooms: list[Courtroom],
+        judges: list[User],
+        hearings: list[Hearing],
+        judge_workload: dict,
+        courtroom_workload: dict,
+    ) -> tuple[Courtroom, User] | None:
+        """
+        Select the valid courtroom/judge combination with the
+        lowest projected combined workload.
+
+        Tie-breaking is deterministic by courtroom name and
+        judge username.
+        """
+        candidates = []
+
+        for courtroom in courtrooms:
+            for judge in judges:
+                if not self._is_available(
+                    case_id=case_id,
+                    start=start,
+                    duration_minutes=duration_minutes,
+                    courtroom_id=courtroom.id,
+                    judge_id=judge.id,
+                    hearings=hearings,
+                ):
+                    continue
+
+                load_score = self._resource_load_score(
+                    judge_id=judge.id,
+                    courtroom_id=courtroom.id,
+                    judge_workload=judge_workload,
+                    courtroom_workload=courtroom_workload,
+                    duration_minutes=duration_minutes,
+                )
+
+                candidates.append(
+                    (
+                        load_score,
+                        courtroom.name,
+                        judge.username,
+                        courtroom,
+                        judge,
+                    )
+                )
+
+        if not candidates:
+            return None
+
+        _, _, _, courtroom, judge = min(
+            candidates,
+            key=lambda candidate: (
+                candidate[0],
+                candidate[1],
+                candidate[2],
+            ),
+        )
+
+        return courtroom, judge
+
     def _first_valid_slot(
         self,
         *,
@@ -252,65 +377,59 @@ class SchedulingService:
                     )
                     <= end_of_day
                 ):
-                    for courtroom in courtrooms:
-                        for judge in judges:
-                            if not self._is_available(
+                    judge_workload, courtroom_workload = (
+                        self._resource_workloads(
+                            hearings=hearings,
+                        )
+                    )
+
+                    selected_resources = (
+                        self._select_best_resources(
+                            case_id=case["case_id"],
+                            start=slot,
+                            duration_minutes=duration_minutes,
+                            courtrooms=courtrooms,
+                            judges=judges,
+                            hearings=hearings,
+                            judge_workload=judge_workload,
+                            courtroom_workload=courtroom_workload,
+                        )
+                    )
+
+                    if selected_resources is not None:
+                        courtroom, judge = selected_resources
+
+                        assignments.append(
+                            {
+                                "case_id": case["case_id"],
+                                "case_number": case["case_number"],
+                                "title": case["title"],
+                                "queue_score": case["queue_score"],
+                                "priority": case["final_priority"],
+                                "risk_level": case["risk_level"],
+                                "courtroom_id": str(
+                                    courtroom.id
+                                ),
+                                "courtroom": courtroom.name,
+                                "judge_id": str(judge.id),
+                                "judge": judge.username,
+                                "scheduled_start": slot.isoformat(),
+                                "duration_minutes": duration_minutes,
+                            }
+                        )
+
+                        hearings.append(
+                            Hearing(
                                 case_id=case["case_id"],
-                                start=slot,
+                                scheduled_start=slot,
                                 duration_minutes=duration_minutes,
                                 courtroom_id=courtroom.id,
                                 judge_id=judge.id,
-                                hearings=hearings,
-                            ):
-                                continue
-
-                            assignments.append(
-                                {
-                                    "case_id": case["case_id"],
-                                    "case_number": case[
-                                        "case_number"
-                                    ],
-                                    "title": case["title"],
-                                    "queue_score": case[
-                                        "queue_score"
-                                    ],
-                                    "priority": case[
-                                        "final_priority"
-                                    ],
-                                    "risk_level": case[
-                                        "risk_level"
-                                    ],
-                                    "courtroom_id": str(
-                                        courtroom.id
-                                    ),
-                                    "courtroom": courtroom.name,
-                                    "judge_id": str(judge.id),
-                                    "judge": judge.username,
-                                    "scheduled_start": slot.isoformat(),
-                                    "duration_minutes": (
-                                        duration_minutes
-                                    ),
-                                }
+                                status="SCHEDULED",
                             )
+                        )
 
-                            hearings.append(
-                                Hearing(
-                                    case_id=case["case_id"],
-                                    scheduled_start=slot,
-                                    duration_minutes=duration_minutes,
-                                    courtroom_id=courtroom.id,
-                                    judge_id=judge.id,
-                                    status="SCHEDULED",
-                                )
-                            )
-
-                            scheduled = True
-                            break
-
-                        if scheduled:
-                            break
-
-                    if scheduled:
+                        scheduled = True
                         break
 
                     slot += timedelta(
