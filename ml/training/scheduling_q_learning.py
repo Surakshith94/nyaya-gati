@@ -1,8 +1,8 @@
 from datetime import datetime
 from pathlib import Path
+import random
 
 from ml.scheduling.environment import (
-    SchedulingAction,
     SchedulingEnvironment,
     SchedulingState,
 )
@@ -39,9 +39,19 @@ def build_training_state(
 
 def train(
     *,
-    episodes: int = 5000,
+    episodes: int = 50000,
     random_seed: int = 42,
 ) -> QLearningScheduler:
+    """
+    Train a lightweight tabular Q-learning scheduler.
+
+    Training deliberately samples production-shaped scheduling states
+    so the persisted policy is more likely to contain useful actions
+    for states encountered by the real scheduling service.
+
+    Production hard constraints remain outside the RL environment.
+    """
+
     environment = SchedulingEnvironment(
         slot_count=14,
         judge_count=2,
@@ -50,34 +60,46 @@ def train(
 
     scheduler = QLearningScheduler(
         exploration_rate=1.0,
-        exploration_decay=0.995,
+        exploration_decay=0.9998,
         minimum_exploration_rate=0.05,
         random_seed=random_seed,
     )
 
+    random_generator = random.Random(random_seed)
+
     actions = environment.get_actions()
 
-    for episode in range(episodes):
-        priority = (
-            1.0
-            if episode % 3 == 0
-            else 0.5
+    for _ in range(episodes):
+        priority = round(
+            random_generator.uniform(0.0, 1.0),
+            1,
         )
 
-        case_age_days = 30 + (episode % 360)
-
-        predicted_remaining_days = (
-            15 + (episode % 180)
+        case_age_days = random_generator.randint(
+            0,
+            720,
         )
 
-        hearing_count = episode % 8
-
-        judge_workload = (
-            (episode * 30) % 240
+        predicted_remaining_days = random_generator.randint(
+            0,
+            720,
         )
 
-        courtroom_workload = (
-            (episode * 45) % 240
+        hearing_count = random_generator.randint(
+            0,
+            20,
+        )
+
+        judge_workload = random_generator.randrange(
+            0,
+            601,
+            30,
+        )
+
+        courtroom_workload = random_generator.randrange(
+            0,
+            601,
+            30,
         )
 
         state = build_training_state(
@@ -104,7 +126,8 @@ def train(
             state=state,
             action=action,
             action_judge_workload=(
-                judge_workload + action.judge_index * 30
+                judge_workload
+                + action.judge_index * 30
             ),
             action_courtroom_workload=(
                 courtroom_workload
@@ -154,14 +177,17 @@ if __name__ == "__main__":
         f"Saved RL scheduling model to "
         f"{MODEL_PATH}"
     )
+
     print(
         f"Learned states: "
         f"{model.learned_state_count}"
     )
+
     print(
         f"Final exploration rate: "
         f"{model.exploration_rate:.4f}"
     )
+
     print(
         f"Training time: "
         f"{elapsed:.2f}s"

@@ -28,13 +28,19 @@ class QLearningScheduler:
         random_seed: int = 42,
     ):
         if not 0 < learning_rate <= 1:
-            raise ValueError("learning_rate must be between 0 and 1")
+            raise ValueError(
+                "learning_rate must be between 0 and 1"
+            )
 
         if not 0 <= discount_factor <= 1:
-            raise ValueError("discount_factor must be between 0 and 1")
+            raise ValueError(
+                "discount_factor must be between 0 and 1"
+            )
 
         if not 0 <= exploration_rate <= 1:
-            raise ValueError("exploration_rate must be between 0 and 1")
+            raise ValueError(
+                "exploration_rate must be between 0 and 1"
+            )
 
         if not 0 < exploration_decay <= 1:
             raise ValueError(
@@ -50,7 +56,9 @@ class QLearningScheduler:
         self.discount_factor = discount_factor
         self.exploration_rate = exploration_rate
         self.exploration_decay = exploration_decay
-        self.minimum_exploration_rate = minimum_exploration_rate
+        self.minimum_exploration_rate = (
+            minimum_exploration_rate
+        )
 
         self._random = random.Random(random_seed)
 
@@ -60,41 +68,92 @@ class QLearningScheduler:
         ] = defaultdict(dict)
 
     @staticmethod
-    def state_key(state: SchedulingState) -> tuple:
-        priority_bucket = round(state.priority, 1)
+    def _priority_bucket(priority: float) -> str:
+        if priority >= 0.75:
+            return "HIGH"
 
-        age_bucket = min(
-            int(state.case_age_days // 30),
-            24,
-        )
+        if priority >= 0.40:
+            return "MEDIUM"
 
-        remaining_bucket = min(
-            int(state.predicted_remaining_days // 30),
-            24,
-        )
+        return "LOW"
 
-        hearing_bucket = min(
-            state.hearing_count,
-            10,
-        )
+    @staticmethod
+    def _age_bucket(case_age_days: float) -> str:
+        if case_age_days >= 720:
+            return "VERY_OLD"
 
-        judge_load_bucket = min(
-            state.judge_workload_minutes // 30,
-            20,
-        )
+        if case_age_days >= 360:
+            return "OLD"
 
-        courtroom_load_bucket = min(
-            state.courtroom_workload_minutes // 30,
-            20,
-        )
+        if case_age_days >= 180:
+            return "AGING"
+
+        return "NEW"
+
+    @staticmethod
+    def _remaining_bucket(
+        predicted_remaining_days: float,
+    ) -> str:
+        if predicted_remaining_days >= 360:
+            return "VERY_LONG"
+
+        if predicted_remaining_days >= 180:
+            return "LONG"
+
+        if predicted_remaining_days >= 60:
+            return "MEDIUM"
+
+        return "SHORT"
+
+    @staticmethod
+    def _hearing_bucket(hearing_count: int) -> str:
+        if hearing_count >= 10:
+            return "HIGH"
+
+        if hearing_count >= 4:
+            return "MODERATE"
+
+        return "LOW"
+
+    @staticmethod
+    def _workload_bucket(workload_minutes: int) -> str:
+        if workload_minutes >= 360:
+            return "HIGH"
+
+        if workload_minutes >= 180:
+            return "MEDIUM"
+
+        return "LOW"
+
+    @classmethod
+    def state_key(
+        cls,
+        state: SchedulingState,
+    ) -> tuple:
+        """
+        Convert continuous scheduling state into compact semantic
+        buckets suitable for tabular Q-learning.
+
+        This avoids excessive state fragmentation while preserving
+        the scheduling characteristics that materially affect policy
+        decisions.
+        """
 
         return (
-            priority_bucket,
-            age_bucket,
-            remaining_bucket,
-            hearing_bucket,
-            judge_load_bucket,
-            courtroom_load_bucket,
+            cls._priority_bucket(state.priority),
+            cls._age_bucket(state.case_age_days),
+            cls._remaining_bucket(
+                state.predicted_remaining_days
+            ),
+            cls._hearing_bucket(
+                state.hearing_count
+            ),
+            cls._workload_bucket(
+                state.judge_workload_minutes
+            ),
+            cls._workload_bucket(
+                state.courtroom_workload_minutes
+            ),
             state.slot_index,
         )
 
@@ -113,12 +172,16 @@ class QLearningScheduler:
         key = self.state_key(state)
 
         if training and (
-            self._random.random() < self.exploration_rate
+            self._random.random()
+            < self.exploration_rate
         ):
             return self._random.choice(actions)
 
         values = {
-            action: self.q_table[key].get(action, 0.0)
+            action: self.q_table[key].get(
+                action,
+                0.0,
+            )
             for action in actions
         }
 
@@ -181,7 +244,8 @@ class QLearningScheduler:
             )
 
         target = reward + (
-            self.discount_factor * future_value
+            self.discount_factor
+            * future_value
         )
 
         self.q_table[state_key][action] = (
@@ -199,14 +263,19 @@ class QLearningScheduler:
 
     def save(self, path: str | Path) -> None:
         path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
 
         with path.open("wb") as file:
             pickle.dump(
                 {
                     "learning_rate": self.learning_rate,
                     "discount_factor": self.discount_factor,
-                    "exploration_rate": self.exploration_rate,
+                    "exploration_rate": (
+                        self.exploration_rate
+                    ),
                     "exploration_decay": (
                         self.exploration_decay
                     ),
@@ -219,7 +288,10 @@ class QLearningScheduler:
             )
 
     @classmethod
-    def load(cls, path: str | Path) -> "QLearningScheduler":
+    def load(
+        cls,
+        path: str | Path,
+    ) -> "QLearningScheduler":
         path = Path(path)
 
         with path.open("rb") as file:
@@ -228,11 +300,15 @@ class QLearningScheduler:
         scheduler = cls(
             learning_rate=data["learning_rate"],
             discount_factor=data["discount_factor"],
-            exploration_rate=data["exploration_rate"],
-            exploration_decay=data["exploration_decay"],
-            minimum_exploration_rate=(
-                data["minimum_exploration_rate"]
-            ),
+            exploration_rate=data[
+                "exploration_rate"
+            ],
+            exploration_decay=data[
+                "exploration_decay"
+            ],
+            minimum_exploration_rate=data[
+                "minimum_exploration_rate"
+            ],
         )
 
         scheduler.q_table = defaultdict(

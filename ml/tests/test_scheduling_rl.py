@@ -143,3 +143,29 @@ def test_q_learning_model_persistence(tmp_path: Path):
         state=state,
         actions=[action],
     )
+
+def test_state_key_uses_compact_semantic_buckets():
+    first_state = SchedulingState(
+        priority=0.51,
+        case_age_days=250,
+        predicted_remaining_days=90,
+        hearing_count=5,
+        judge_workload_minutes=120,
+        courtroom_workload_minutes=120,
+        slot_index=2,
+    )
+
+    similar_state = SchedulingState(
+        priority=0.69,
+        case_age_days=300,
+        predicted_remaining_days=150,
+        hearing_count=7,
+        judge_workload_minutes=150,
+        courtroom_workload_minutes=150,
+        slot_index=2,
+    )
+
+    assert (
+        QLearningScheduler.state_key(first_state)
+        == QLearningScheduler.state_key(similar_state)
+    )

@@ -242,11 +242,11 @@ class SchedulingService:
             + projected_courtroom_load
         )
 
-    def _select_best_resources(
+    def _select_rl_resources(
         self,
         *,
-        case_id,
-        start: datetime,
+        case: dict,
+        slot: datetime,
         duration_minutes: int,
         courtrooms: list[Courtroom],
         judges: list[User],
@@ -255,21 +255,26 @@ class SchedulingService:
         courtroom_workload: dict,
     ) -> tuple[Courtroom, User] | None:
         """
-        Deterministic fallback resource selector.
+        Select resources using the trained RL policy.
 
-        Selects the valid courtroom/judge combination with the
-        lowest projected combined workload.
+        IMPORTANT:
+        RL only chooses from candidates that already satisfy all
+        deterministic scheduling constraints.
 
-        Tie-breaking is deterministic by courtroom name and
-        judge username.
+        If the current state has no learned Q-values, RL is skipped
+        and the deterministic scheduler is used as the safe fallback.
         """
-        candidates = []
 
-        for courtroom in courtrooms:
-            for judge in judges:
+        if self.rl_scheduler is None:
+            return None
+
+        valid_candidates = []
+
+        for courtroom_index, courtroom in enumerate(courtrooms):
+            for judge_index, judge in enumerate(judges):
                 if not self._is_available(
-                    case_id=case_id,
-                    start=start,
+                    case_id=case["case_id"],
+                    start=slot,
                     duration_minutes=duration_minutes,
                     courtroom_id=courtroom.id,
                     judge_id=judge.id,
@@ -277,37 +282,96 @@ class SchedulingService:
                 ):
                     continue
 
-                load_score = self._resource_load_score(
-                    judge_id=judge.id,
-                    courtroom_id=courtroom.id,
-                    judge_workload=judge_workload,
-                    courtroom_workload=courtroom_workload,
-                    duration_minutes=duration_minutes,
-                )
-
-                candidates.append(
+                valid_candidates.append(
                     (
-                        load_score,
-                        courtroom.name,
-                        judge.username,
+                        courtroom_index,
+                        judge_index,
                         courtroom,
                         judge,
                     )
                 )
 
-        if not candidates:
+        if not valid_candidates:
             return None
 
-        _, _, _, courtroom, judge = min(
-            candidates,
-            key=lambda candidate: (
-                candidate[0],
-                candidate[1],
-                candidate[2],
-            ),
+        slot_index = (
+            (
+                (slot.hour - self.DEFAULT_START_HOUR) * 60
+                + slot.minute
+            )
+            // duration_minutes
         )
 
-        return courtroom, judge
+        state = SchedulingState(
+            priority=float(case["queue_score"]),
+            case_age_days=float(
+                case["case_age_days"]
+            ),
+            predicted_remaining_days=float(
+                case["predicted_remaining_days"]
+            ),
+            hearing_count=int(
+                case["hearing_count"]
+            ),
+            judge_workload_minutes=min(
+                judge_workload.values(),
+                default=0,
+            ),
+            courtroom_workload_minutes=min(
+                courtroom_workload.values(),
+                default=0,
+            ),
+            slot_index=slot_index,
+        )
+
+        actions = [
+            SchedulingAction(
+                slot_index=slot_index,
+                judge_index=judge_index,
+                courtroom_index=courtroom_index,
+            )
+            for (
+                courtroom_index,
+                judge_index,
+                _,
+                _,
+            ) in valid_candidates
+        ]
+
+        # Never allow an unseen/unlearned RL state to make a
+        # production scheduling decision. Fall back to the
+        # deterministic workload-based scheduler instead.
+        if not self.rl_scheduler.has_learned_actions(
+            state=state,
+            actions=actions,
+        ):
+            return None
+
+        try:
+            action = self.rl_scheduler.choose_action(
+                state=state,
+                actions=actions,
+            )
+        except (KeyError, ValueError, TypeError):
+            return None
+
+        for candidate in valid_candidates:
+            (
+                courtroom_index,
+                judge_index,
+                courtroom,
+                judge,
+            ) = candidate
+
+            if (
+                action.courtroom_index
+                == courtroom_index
+                and action.judge_index
+                == judge_index
+            ):
+                return courtroom, judge
+
+        return None
 
     def _first_valid_slot(
         self,
