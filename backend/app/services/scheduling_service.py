@@ -101,6 +101,7 @@ class SchedulingService:
     def _is_available(
         self,
         *,
+        case_id,
         start: datetime,
         duration_minutes: int,
         courtroom_id,
@@ -119,6 +120,9 @@ class SchedulingService:
             ):
                 continue
 
+            if hearing.case_id == case_id:
+                return False
+
             if hearing.courtroom_id == courtroom_id:
                 return False
 
@@ -126,6 +130,47 @@ class SchedulingService:
                 return False
 
         return True
+
+    def _first_valid_slot(
+        self,
+        *,
+        current_date: date,
+        duration_minutes: int,
+    ) -> datetime:
+        slot = datetime.combine(
+            current_date,
+            time(self.DEFAULT_START_HOUR, 0),
+            tzinfo=timezone.utc,
+        )
+
+        now = datetime.now(timezone.utc)
+
+        if current_date == now.date() and slot < now:
+            minute = (
+                (now.minute // duration_minutes) + 1
+            ) * duration_minutes
+
+            slot = now.replace(
+                second=0,
+                microsecond=0,
+            )
+
+            slot += timedelta(
+                minutes=minute - now.minute
+            )
+
+            if slot < datetime.combine(
+                current_date,
+                time(self.DEFAULT_START_HOUR, 0),
+                tzinfo=timezone.utc,
+            ):
+                slot = datetime.combine(
+                    current_date,
+                    time(self.DEFAULT_START_HOUR, 0),
+                    tzinfo=timezone.utc,
+                )
+
+        return slot
 
     def propose_schedule(
         self,
@@ -176,7 +221,6 @@ class SchedulingService:
         )
 
         ranked_cases = self._case_queue(db)
-
         assignments = []
 
         for case in ranked_cases:
@@ -191,21 +235,14 @@ class SchedulingService:
                 if current_date.weekday() >= 5:
                     continue
 
-                slot = datetime.combine(
-                    current_date,
-                    time(
-                        self.DEFAULT_START_HOUR,
-                        0,
-                    ),
-                    tzinfo=timezone.utc,
+                slot = self._first_valid_slot(
+                    current_date=current_date,
+                    duration_minutes=duration_minutes,
                 )
 
                 end_of_day = datetime.combine(
                     current_date,
-                    time(
-                        self.DEFAULT_END_HOUR,
-                        0,
-                    ),
+                    time(self.DEFAULT_END_HOUR, 0),
                     tzinfo=timezone.utc,
                 )
 
@@ -217,54 +254,58 @@ class SchedulingService:
                 ):
                     for courtroom in courtrooms:
                         for judge in judges:
-                            if self._is_available(
+                            if not self._is_available(
+                                case_id=case["case_id"],
                                 start=slot,
                                 duration_minutes=duration_minutes,
                                 courtroom_id=courtroom.id,
                                 judge_id=judge.id,
                                 hearings=hearings,
                             ):
-                                assignments.append(
-                                    {
-                                        "case_id": case["case_id"],
-                                        "case_number": case[
-                                            "case_number"
-                                        ],
-                                        "title": case["title"],
-                                        "queue_score": case[
-                                            "queue_score"
-                                        ],
-                                        "priority": case[
-                                            "final_priority"
-                                        ],
-                                        "risk_level": case[
-                                            "risk_level"
-                                        ],
-                                        "courtroom_id": str(
-                                            courtroom.id
-                                        ),
-                                        "courtroom": courtroom.name,
-                                        "judge_id": str(judge.id),
-                                        "judge": judge.username,
-                                        "scheduled_start": slot.isoformat(),
-                                        "duration_minutes": (
-                                            duration_minutes
-                                        ),
-                                    }
-                                )
+                                continue
 
-                                hearings.append(
-                                    Hearing(
-                                        scheduled_start=slot,
-                                        duration_minutes=duration_minutes,
-                                        courtroom_id=courtroom.id,
-                                        judge_id=judge.id,
-                                        status="SCHEDULED",
-                                    )
-                                )
+                            assignments.append(
+                                {
+                                    "case_id": case["case_id"],
+                                    "case_number": case[
+                                        "case_number"
+                                    ],
+                                    "title": case["title"],
+                                    "queue_score": case[
+                                        "queue_score"
+                                    ],
+                                    "priority": case[
+                                        "final_priority"
+                                    ],
+                                    "risk_level": case[
+                                        "risk_level"
+                                    ],
+                                    "courtroom_id": str(
+                                        courtroom.id
+                                    ),
+                                    "courtroom": courtroom.name,
+                                    "judge_id": str(judge.id),
+                                    "judge": judge.username,
+                                    "scheduled_start": slot.isoformat(),
+                                    "duration_minutes": (
+                                        duration_minutes
+                                    ),
+                                }
+                            )
 
-                                scheduled = True
-                                break
+                            hearings.append(
+                                Hearing(
+                                    case_id=case["case_id"],
+                                    scheduled_start=slot,
+                                    duration_minutes=duration_minutes,
+                                    courtroom_id=courtroom.id,
+                                    judge_id=judge.id,
+                                    status="SCHEDULED",
+                                )
+                            )
+
+                            scheduled = True
+                            break
 
                         if scheduled:
                             break
