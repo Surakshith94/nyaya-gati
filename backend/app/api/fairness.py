@@ -13,6 +13,7 @@ from backend.app.schemas.fairness import (
 from backend.app.schemas.rbac import Permission
 from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.fairness_service import FairnessService
+from backend.app.services.notification_service import NotificationService
 
 
 router = APIRouter(
@@ -108,7 +109,22 @@ def demographic_fairness_breakdown(
             "Demographic fairness breakdown performed; "
             f"overall_alert={result['overall_alert']}"
         ),
+        
     )
+
+    if result["overall_alert"]:
+        NotificationService.create(
+            db=db,
+            user_id=current_user.id,
+            notification_type="FAIRNESS_ALERT",
+            title="Fairness Alert",
+            message=(
+                "Demographic fairness audit detected a disparate "
+                "impact below the 0.80 threshold."
+            ),
+        )
+
+    db.commit()
 
     return DemographicFairnessResponse(
         **result
