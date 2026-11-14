@@ -1,8 +1,8 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
 from backend.app.auth.permissions import require_permission
 from backend.app.db.session import get_db
 from backend.app.models.case import Case
@@ -15,6 +15,7 @@ from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.frivolous_case_service import (
     FrivolousCaseDetectionService,
 )
+from backend.app.services.legal_bert_service import LegalBertService
 
 
 router = APIRouter(
@@ -23,6 +24,7 @@ router = APIRouter(
 )
 
 frivolous_case_service = FrivolousCaseDetectionService()
+legal_bert_service = LegalBertService()
 audit_log_service = AuditLogService()
 
 
@@ -66,10 +68,13 @@ def assess_case(
         )
 
     try:
-        result = frivolous_case_service.predict(
-            case_text,
-            model_name=model,
-        )
+        if model == "legal_bert":
+            result = legal_bert_service.predict(case_text)
+        else:
+            result = frivolous_case_service.predict(
+                case_text,
+                model_name=model,
+            )
 
     except ValueError as exc:
         raise HTTPException(
