@@ -1,4 +1,5 @@
 from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
@@ -8,6 +9,9 @@ from backend.app.models.hearing import Hearing
 from backend.app.models.user import User
 from backend.app.services.workflow_service import WorkflowOptimizationService
 
+from ml.scheduling.environment import SchedulingAction, SchedulingState
+from ml.scheduling.q_learning import QLearningScheduler
+
 
 class SchedulingService:
     DEFAULT_START_HOUR = 10
@@ -16,6 +20,38 @@ class SchedulingService:
 
     def __init__(self):
         self.workflow_service = WorkflowOptimizationService()
+
+        self.rl_model_path = Path(
+            "ml/models/scheduling/q_learning_scheduler.pkl"
+        )
+        self.rl_scheduler = self._load_rl_scheduler()
+
+    def _load_rl_scheduler(self) -> QLearningScheduler | None:
+        """
+        Load the persisted RL scheduler.
+
+        RL is optional. If the model is missing, invalid, or empty,
+        the deterministic scheduling algorithm remains active.
+        """
+        if not self.rl_model_path.exists():
+            return None
+
+        try:
+            scheduler = QLearningScheduler.load(self.rl_model_path)
+
+            if scheduler.learned_state_count == 0:
+                return None
+
+            return scheduler
+
+        except (
+            OSError,
+            ValueError,
+            EOFError,
+            AttributeError,
+            TypeError,
+        ):
+            return None
 
     def _case_queue(self, db: Session) -> list[dict]:
         cases = (
@@ -48,6 +84,7 @@ class SchedulingService:
         )
 
         decision_service = CaseDecisionService()
+
         decision = decision_service.get_case_decision(
             db=db,
             case_id=case.id,
@@ -89,6 +126,7 @@ class SchedulingService:
         requested_end = start + timedelta(
             minutes=duration_minutes
         )
+
         existing_end = existing_start + timedelta(
             minutes=existing_duration_minutes
         )
@@ -108,6 +146,11 @@ class SchedulingService:
         judge_id,
         hearings: list[Hearing],
     ) -> bool:
+        """
+        Hard scheduling constraints.
+
+        RL is never allowed to bypass these checks.
+        """
         for hearing in hearings:
             if hearing.status == "CANCELLED":
                 continue
@@ -120,12 +163,15 @@ class SchedulingService:
             ):
                 continue
 
+            # Same case cannot have overlapping hearings.
             if hearing.case_id == case_id:
                 return False
 
+            # Same courtroom cannot have overlapping hearings.
             if hearing.courtroom_id == courtroom_id:
                 return False
 
+            # Same judge cannot have overlapping hearings.
             if hearing.judge_id == judge_id:
                 return False
 
@@ -160,7 +206,10 @@ class SchedulingService:
 
             if hearing.courtroom_id is not None:
                 courtroom_workload[hearing.courtroom_id] = (
-                    courtroom_workload.get(hearing.courtroom_id, 0)
+                    courtroom_workload.get(
+                        hearing.courtroom_id,
+                        0,
+                    )
                     + duration
                 )
 
@@ -176,8 +225,7 @@ class SchedulingService:
         duration_minutes: int,
     ) -> int:
         """
-        Calculate the projected combined resource load if this
-        judge/courtroom pair receives the hearing.
+        Calculate projected combined resource load.
         """
         projected_judge_load = (
             judge_workload.get(judge_id, 0)
@@ -189,7 +237,10 @@ class SchedulingService:
             + duration_minutes
         )
 
-        return projected_judge_load + projected_courtroom_load
+        return (
+            projected_judge_load
+            + projected_courtroom_load
+        )
 
     def _select_best_resources(
         self,
@@ -204,7 +255,9 @@ class SchedulingService:
         courtroom_workload: dict,
     ) -> tuple[Courtroom, User] | None:
         """
-        Select the valid courtroom/judge combination with the
+        Deterministic fallback resource selector.
+
+        Selects the valid courtroom/judge combination with the
         lowest projected combined workload.
 
         Tie-breaking is deterministic by courtroom name and
@@ -297,6 +350,168 @@ class SchedulingService:
 
         return slot
 
+    def _select_rl_resources(
+        self,
+        *,
+        case: dict,
+        slot: datetime,
+        duration_minutes: int,
+        courtrooms: list[Courtroom],
+        judges: list[User],
+        hearings: list[Hearing],
+        judge_workload: dict,
+        courtroom_workload: dict,
+    ) -> tuple[Courtroom, User] | None:
+        """
+        Select resources using the trained RL policy.
+
+        IMPORTANT:
+        RL only chooses from candidates that already satisfy all
+        deterministic scheduling constraints.
+        """
+        if self.rl_scheduler is None:
+            return None
+
+        valid_candidates = []
+
+        for courtroom_index, courtroom in enumerate(courtrooms):
+            for judge_index, judge in enumerate(judges):
+                if not self._is_available(
+                    case_id=case["case_id"],
+                    start=slot,
+                    duration_minutes=duration_minutes,
+                    courtroom_id=courtroom.id,
+                    judge_id=judge.id,
+                    hearings=hearings,
+                ):
+                    continue
+
+                valid_candidates.append(
+                    (
+                        courtroom_index,
+                        judge_index,
+                        courtroom,
+                        judge,
+                    )
+                )
+
+        if not valid_candidates:
+            return None
+
+        slot_index = (
+            (
+                (slot.hour - self.DEFAULT_START_HOUR) * 60
+                + slot.minute
+            )
+            // duration_minutes
+        )
+
+        state = SchedulingState(
+            priority=float(case["queue_score"]),
+            case_age_days=float(
+                case["case_age_days"]
+            ),
+            predicted_remaining_days=float(
+                case["predicted_remaining_days"]
+            ),
+            hearing_count=int(
+                case["hearing_count"]
+            ),
+            judge_workload_minutes=min(
+                judge_workload.values(),
+                default=0,
+            ),
+            courtroom_workload_minutes=min(
+                courtroom_workload.values(),
+                default=0,
+            ),
+            slot_index=slot_index,
+        )
+
+        actions = [
+            SchedulingAction(
+                slot_index=slot_index,
+                judge_index=judge_index,
+                courtroom_index=courtroom_index,
+            )
+            for (
+                courtroom_index,
+                judge_index,
+                _,
+                _,
+            ) in valid_candidates
+        ]
+
+        try:
+            action = self.rl_scheduler.choose_action(
+                state=state,
+                actions=actions,
+            )
+        except (KeyError, ValueError, TypeError):
+            return None
+
+        for candidate in valid_candidates:
+            (
+                courtroom_index,
+                judge_index,
+                courtroom,
+                judge,
+            ) = candidate
+
+            if (
+                action.courtroom_index
+                == courtroom_index
+                and action.judge_index
+                == judge_index
+            ):
+                return courtroom, judge
+
+        return None
+
+    def _select_resources(
+        self,
+        *,
+        case: dict,
+        slot: datetime,
+        duration_minutes: int,
+        courtrooms: list[Courtroom],
+        judges: list[User],
+        hearings: list[Hearing],
+        judge_workload: dict,
+        courtroom_workload: dict,
+    ) -> tuple[Courtroom, User] | None:
+        """
+        Select scheduling resources.
+
+        RL is preferred when a trained policy is available.
+        Deterministic workload-based scheduling remains the
+        safety fallback.
+        """
+        rl_selection = self._select_rl_resources(
+            case=case,
+            slot=slot,
+            duration_minutes=duration_minutes,
+            courtrooms=courtrooms,
+            judges=judges,
+            hearings=hearings,
+            judge_workload=judge_workload,
+            courtroom_workload=courtroom_workload,
+        )
+
+        if rl_selection is not None:
+            return rl_selection
+
+        return self._select_best_resources(
+            case_id=case["case_id"],
+            start=slot,
+            duration_minutes=duration_minutes,
+            courtrooms=courtrooms,
+            judges=judges,
+            hearings=hearings,
+            judge_workload=judge_workload,
+            courtroom_workload=courtroom_workload,
+        )
+
     def propose_schedule(
         self,
         db: Session,
@@ -306,7 +521,9 @@ class SchedulingService:
         duration_minutes: int = DEFAULT_DURATION_MINUTES,
     ) -> list[dict]:
         if days < 1 or days > 30:
-            raise ValueError("days must be between 1 and 30")
+            raise ValueError(
+                "days must be between 1 and 30"
+            )
 
         if duration_minutes < 5 or duration_minutes > 480:
             raise ValueError(
@@ -331,10 +548,14 @@ class SchedulingService:
         )
 
         if not courtrooms:
-            raise ValueError("No available courtrooms found")
+            raise ValueError(
+                "No available courtrooms found"
+            )
 
         if not judges:
-            raise ValueError("No active judges found")
+            raise ValueError(
+                "No active judges found"
+            )
 
         hearings = (
             db.query(Hearing)
@@ -377,16 +598,17 @@ class SchedulingService:
                     )
                     <= end_of_day
                 ):
-                    judge_workload, courtroom_workload = (
-                        self._resource_workloads(
-                            hearings=hearings,
-                        )
+                    (
+                        judge_workload,
+                        courtroom_workload,
+                    ) = self._resource_workloads(
+                        hearings=hearings,
                     )
 
                     selected_resources = (
-                        self._select_best_resources(
-                            case_id=case["case_id"],
-                            start=slot,
+                        self._select_resources(
+                            case=case,
+                            slot=slot,
                             duration_minutes=duration_minutes,
                             courtrooms=courtrooms,
                             judges=judges,
@@ -397,32 +619,51 @@ class SchedulingService:
                     )
 
                     if selected_resources is not None:
-                        courtroom, judge = selected_resources
+                        courtroom, judge = (
+                            selected_resources
+                        )
 
                         assignments.append(
                             {
                                 "case_id": case["case_id"],
                                 "case_number": case["case_number"],
                                 "title": case["title"],
-                                "queue_score": case["queue_score"],
-                                "priority": case["final_priority"],
-                                "risk_level": case["risk_level"],
+                                "queue_score": case[
+                                    "queue_score"
+                                ],
+                                "priority": case[
+                                    "final_priority"
+                                ],
+                                "risk_level": case[
+                                    "risk_level"
+                                ],
                                 "courtroom_id": str(
                                     courtroom.id
                                 ),
                                 "courtroom": courtroom.name,
-                                "judge_id": str(judge.id),
+                                "judge_id": str(
+                                    judge.id
+                                ),
                                 "judge": judge.username,
-                                "scheduled_start": slot.isoformat(),
-                                "duration_minutes": duration_minutes,
+                                "scheduled_start": (
+                                    slot.isoformat()
+                                ),
+                                "duration_minutes": (
+                                    duration_minutes
+                                ),
                             }
                         )
 
+                        # Temporary in-memory hearing.
+                        # This reserves the proposed slot for the
+                        # remainder of this proposal calculation.
                         hearings.append(
                             Hearing(
                                 case_id=case["case_id"],
                                 scheduled_start=slot,
-                                duration_minutes=duration_minutes,
+                                duration_minutes=(
+                                    duration_minutes
+                                ),
                                 courtroom_id=courtroom.id,
                                 judge_id=judge.id,
                                 status="SCHEDULED",
@@ -445,15 +686,23 @@ class SchedulingService:
                         "case_id": case["case_id"],
                         "case_number": case["case_number"],
                         "title": case["title"],
-                        "queue_score": case["queue_score"],
-                        "priority": case["final_priority"],
-                        "risk_level": case["risk_level"],
+                        "queue_score": case[
+                            "queue_score"
+                        ],
+                        "priority": case[
+                            "final_priority"
+                        ],
+                        "risk_level": case[
+                            "risk_level"
+                        ],
                         "courtroom_id": None,
                         "courtroom": None,
                         "judge_id": None,
                         "judge": None,
                         "scheduled_start": None,
-                        "duration_minutes": duration_minutes,
+                        "duration_minutes": (
+                            duration_minutes
+                        ),
                     }
                 )
 
