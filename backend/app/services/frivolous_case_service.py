@@ -3,6 +3,10 @@ from pathlib import Path
 
 import joblib
 
+from backend.app.services.xgboost_inference_service import (
+    XGBoostInferenceService,
+)
+
 
 BASE_DIR = Path(__file__).resolve().parents[3]
 
@@ -15,8 +19,6 @@ MODEL_PATHS = {
         MODEL_DIR / "svm_leakage_safe.joblib",
     "random_forest_leakage_safe":
         MODEL_DIR / "random_forest_leakage_safe.joblib",
-    "xgboost_leakage_safe":
-        MODEL_DIR / "xgboost_leakage_safe.joblib",
 }
 
 DEFAULT_MODEL = "xgboost_leakage_safe"
@@ -44,12 +46,14 @@ class FrivolousCaseDetectionService:
 
             self.models[model_name] = joblib.load(model_path)
 
-        # Preserve M1 default behavior.
-        self.model = self.models[DEFAULT_MODEL]
+        self.xgboost_service = XGBoostInferenceService()
 
     @property
     def available_models(self) -> tuple[str, ...]:
-        return tuple(self.models.keys())
+        return (
+            DEFAULT_MODEL,
+            *self.models.keys(),
+        )
 
     @staticmethod
     def mask_target_terms(text: str) -> str:
@@ -110,7 +114,7 @@ class FrivolousCaseDetectionService:
                 "Case text is required for frivolous-case detection."
             )
 
-        if model_name not in self.models:
+        if model_name not in self.available_models:
             available = ", ".join(self.available_models)
 
             raise ValueError(
@@ -119,6 +123,25 @@ class FrivolousCaseDetectionService:
             )
 
         masked_text = self.mask_target_terms(str(text))
+
+        if model_name == DEFAULT_MODEL:
+            result = self.xgboost_service.predict(masked_text)
+
+            probability = result["frivolous_probability"]
+            classification = result["classification"]
+
+            return {
+                "frivolous_probability": probability,
+                "classification": classification,
+                "review_required": result["review_required"],
+                "human_oversight_required": True,
+                "explanation": self._explanation(
+                    probability,
+                    classification,
+                ),
+                "model": DEFAULT_MODEL,
+            }
+
         model = self.models[model_name]
 
         probability = float(
