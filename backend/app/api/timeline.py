@@ -100,7 +100,10 @@ def predict_timeline(
         action="PREDICT",
         entity_type="TIMELINE",
         entity_id=str(timeline_prediction.id),
-        details=f"Timeline prediction generated for case {request.case_id}",
+        details=(
+            f"Timeline prediction generated for case "
+            f"{request.case_id}"
+        ),
     )
 
     return prediction
@@ -128,30 +131,68 @@ def get_timeline_history(
     predictions = (
         db.query(TimelinePrediction)
         .filter(TimelinePrediction.case_id == case_id)
-        .order_by(TimelinePrediction.snapshot_date.asc())
+        .order_by(
+            TimelinePrediction.snapshot_date.asc(),
+            TimelinePrediction.created_at.asc(),
+        )
         .all()
     )
 
-    return TimelinePredictionHistoryResponse(
-        case_id=case_id,
-        predictions=[
+    history_items = []
+
+    for prediction in predictions:
+        timeline_summary = timeline_service.build_summary(
+            remaining_duration=(
+                prediction.predicted_remaining_duration_days
+            ),
+            estimated_disposal_date=(
+                prediction.estimated_disposal_date
+            ),
+            confidence_level=prediction.confidence_level,
+            estimated_disposal_date_lower=(
+                prediction.estimated_disposal_date_lower
+            ),
+            estimated_disposal_date_upper=(
+                prediction.estimated_disposal_date_upper
+            ),
+        )
+
+        history_items.append(
             TimelinePredictionHistoryItem(
                 id=prediction.id,
                 snapshot_date=prediction.snapshot_date,
-                predicted_total_duration_days=prediction.predicted_total_duration_days,
-                predicted_remaining_duration_days=prediction.predicted_remaining_duration_days,
-                estimated_disposal_date=prediction.estimated_disposal_date,
-                confidence_interval_lower_days=prediction.confidence_interval_lower_days,
-                confidence_interval_upper_days=prediction.confidence_interval_upper_days,
+                predicted_total_duration_days=(
+                    prediction.predicted_total_duration_days
+                ),
+                predicted_remaining_duration_days=(
+                    prediction.predicted_remaining_duration_days
+                ),
+                estimated_disposal_date=(
+                    prediction.estimated_disposal_date
+                ),
+                confidence_interval_lower_days=(
+                    prediction.confidence_interval_lower_days
+                ),
+                confidence_interval_upper_days=(
+                    prediction.confidence_interval_upper_days
+                ),
                 confidence_level=prediction.confidence_level,
-                estimated_disposal_date_lower=prediction.estimated_disposal_date_lower,
-                estimated_disposal_date_upper=prediction.estimated_disposal_date_upper,
+                estimated_disposal_date_lower=(
+                    prediction.estimated_disposal_date_lower
+                ),
+                estimated_disposal_date_upper=(
+                    prediction.estimated_disposal_date_upper
+                ),
+                timeline_summary=timeline_summary,
                 model_name=prediction.model_name,
                 model_version=prediction.model_version,
                 created_at=prediction.created_at,
             )
-            for prediction in predictions
-        ],
+        )
+
+    return TimelinePredictionHistoryResponse(
+        case_id=case_id,
+        predictions=history_items,
     )
 
 
@@ -166,7 +207,10 @@ def get_timeline_prediction(
         require_permission(Permission.VIEW_TIMELINE)
     ),
 ):
-    prediction = db.get(TimelinePrediction, prediction_id)
+    prediction = db.get(
+        TimelinePrediction,
+        prediction_id,
+    )
 
     if prediction is None:
         raise HTTPException(
@@ -174,18 +218,49 @@ def get_timeline_prediction(
             detail="Timeline prediction not found",
         )
 
+    timeline_summary = timeline_service.build_summary(
+        remaining_duration=(
+            prediction.predicted_remaining_duration_days
+        ),
+        estimated_disposal_date=(
+            prediction.estimated_disposal_date
+        ),
+        confidence_level=prediction.confidence_level,
+        estimated_disposal_date_lower=(
+            prediction.estimated_disposal_date_lower
+        ),
+        estimated_disposal_date_upper=(
+            prediction.estimated_disposal_date_upper
+        ),
+    )
+
     return TimelinePredictionDetailResponse(
         id=prediction.id,
         case_id=prediction.case_id,
         snapshot_date=prediction.snapshot_date,
-        predicted_total_duration_days=prediction.predicted_total_duration_days,
-        predicted_remaining_duration_days=prediction.predicted_remaining_duration_days,
-        estimated_disposal_date=prediction.estimated_disposal_date,
-        confidence_interval_lower_days=prediction.confidence_interval_lower_days,
-        confidence_interval_upper_days=prediction.confidence_interval_upper_days,
+        predicted_total_duration_days=(
+            prediction.predicted_total_duration_days
+        ),
+        predicted_remaining_duration_days=(
+            prediction.predicted_remaining_duration_days
+        ),
+        estimated_disposal_date=(
+            prediction.estimated_disposal_date
+        ),
+        confidence_interval_lower_days=(
+            prediction.confidence_interval_lower_days
+        ),
+        confidence_interval_upper_days=(
+            prediction.confidence_interval_upper_days
+        ),
         confidence_level=prediction.confidence_level,
-        estimated_disposal_date_lower=prediction.estimated_disposal_date_lower,
-        estimated_disposal_date_upper=prediction.estimated_disposal_date_upper,
+        estimated_disposal_date_lower=(
+            prediction.estimated_disposal_date_lower
+        ),
+        estimated_disposal_date_upper=(
+            prediction.estimated_disposal_date_upper
+        ),
+        timeline_summary=timeline_summary,
         model_name=prediction.model_name,
         model_version=prediction.model_version,
         created_at=prediction.created_at,

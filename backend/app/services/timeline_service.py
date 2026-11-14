@@ -38,6 +38,27 @@ class TimelinePredictionService:
 
         self.model = joblib.load(model_path)
 
+    @staticmethod
+    def build_summary(
+        *,
+        remaining_duration: float,
+        estimated_disposal_date: date,
+        confidence_level: float,
+        estimated_disposal_date_lower: date,
+        estimated_disposal_date_upper: date,
+    ) -> str:
+        return (
+            f"Estimated disposal is "
+            f"{estimated_disposal_date.strftime('%d %B %Y')}. "
+            f"The case is expected to require approximately "
+            f"{round(remaining_duration, 1)} more days. "
+            f"With a {int(confidence_level * 100)}% empirical "
+            f"prediction interval, the estimated disposal window is "
+            f"{estimated_disposal_date_lower.strftime('%d %B %Y')} "
+            f"to "
+            f"{estimated_disposal_date_upper.strftime('%d %B %Y')}."
+        )
+
     def get_feature_importance(self) -> list[dict]:
         preprocessor = self.model.named_steps["preprocessor"]
         regressor = self.model.named_steps["regressor"]
@@ -65,9 +86,11 @@ class TimelinePredictionService:
                     "",
                     1,
                 )
-                importance_map[original_name] += float(
-                    importance
-                )
+
+                if original_name in importance_map:
+                    importance_map[original_name] += float(
+                        importance
+                    )
 
             elif feature_name.startswith("categorical__"):
                 categorical_name = feature_name.replace(
@@ -145,10 +168,11 @@ class TimelinePredictionService:
             0.0,
             predicted_duration - case_age_days,
         )
-        
+
         confidence_interval_lower_days = max(
             0.0,
-            remaining_duration - CONFIDENCE_INTERVAL_RADIUS_DAYS,
+            remaining_duration
+            - CONFIDENCE_INTERVAL_RADIUS_DAYS,
         )
 
         confidence_interval_upper_days = (
@@ -156,23 +180,41 @@ class TimelinePredictionService:
             + CONFIDENCE_INTERVAL_RADIUS_DAYS
         )
 
+        estimated_disposal_date = (
+            snapshot_date
+            + timedelta(
+                days=round(remaining_duration)
+            )
+        )
+
         estimated_disposal_date_lower = (
             snapshot_date
             + timedelta(
-                days=round(confidence_interval_lower_days)
+                days=round(
+                    confidence_interval_lower_days
+                )
             )
         )
 
         estimated_disposal_date_upper = (
             snapshot_date
             + timedelta(
-                days=round(confidence_interval_upper_days)
+                days=round(
+                    confidence_interval_upper_days
+                )
             )
         )
 
-        estimated_disposal_date = (
-            snapshot_date
-            + timedelta(days=round(remaining_duration))
+        timeline_summary = self.build_summary(
+            remaining_duration=remaining_duration,
+            estimated_disposal_date=estimated_disposal_date,
+            confidence_level=CONFIDENCE_LEVEL,
+            estimated_disposal_date_lower=(
+                estimated_disposal_date_lower
+            ),
+            estimated_disposal_date_upper=(
+                estimated_disposal_date_upper
+            ),
         )
 
         return {
@@ -184,7 +226,9 @@ class TimelinePredictionService:
                 remaining_duration,
                 2,
             ),
-            "estimated_disposal_date": estimated_disposal_date,
+            "estimated_disposal_date": (
+                estimated_disposal_date
+            ),
             "confidence_interval_lower_days": round(
                 confidence_interval_lower_days,
                 2,
@@ -200,4 +244,5 @@ class TimelinePredictionService:
             "estimated_disposal_date_upper": (
                 estimated_disposal_date_upper
             ),
+            "timeline_summary": timeline_summary,
         }

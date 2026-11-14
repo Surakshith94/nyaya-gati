@@ -29,7 +29,8 @@ class TimelinePredictionResponse(BaseModel):
     confidence_level: float
     estimated_disposal_date_lower: date
     estimated_disposal_date_upper: date
-
+    timeline_summary: str
+    
 class TimelinePredictionHistoryItem(BaseModel):
     id: UUID
     snapshot_date: date
@@ -41,6 +42,7 @@ class TimelinePredictionHistoryItem(BaseModel):
     confidence_level: float
     estimated_disposal_date_lower: date
     estimated_disposal_date_upper: date
+    timeline_summary: str
     model_name: str
     model_version: str
     created_at: datetime
@@ -62,6 +64,7 @@ class TimelinePredictionDetailResponse(BaseModel):
     confidence_level: float
     estimated_disposal_date_lower: date
     estimated_disposal_date_upper: date
+    timeline_summary: str
     model_name: str
     model_version: str
     created_at: datetime
