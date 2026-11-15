@@ -6,6 +6,8 @@ from pydantic import BaseModel
 class UserRole(str, Enum):
     ADMIN = "ADMIN"
     JUDGE = "JUDGE"
+    LAWYER = "LAWYER"
+    LITIGANT = "LITIGANT"
     CLERK = "CLERK"
     REGISTRAR = "REGISTRAR"
 
@@ -33,6 +35,15 @@ ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {
         Permission.VIEW_TIMELINE,
         Permission.VIEW_EXPLANATION,
         Permission.VIEW_AUDIT_LOGS,
+    },
+    UserRole.LITIGANT: {
+        Permission.VIEW_CASES,
+        Permission.VIEW_TIMELINE,
+    },
+    UserRole.LAWYER: {
+        Permission.VIEW_CASES,
+        Permission.VIEW_TIMELINE,
+        Permission.VIEW_EXPLANATION,
     },
 
     UserRole.CLERK: {
