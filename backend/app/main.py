@@ -26,6 +26,7 @@ from backend.app.api.lawyer_dashboard import (
 from backend.app.api.litigant_dashboard import (
     router as litigant_dashboard_router,
 )
+from backend.app.api.vulnerability import router as vulnerability_router
 
 app = FastAPI(
     title="NYAYA-GATI API",
@@ -62,6 +63,7 @@ app.include_router(scheduling_router)
 app.include_router(dashboard_router)
 app.include_router(lawyer_dashboard_router)
 app.include_router(litigant_dashboard_router)
+app.include_router(vulnerability_router)
 
 @app.get("/health")
 def health():
