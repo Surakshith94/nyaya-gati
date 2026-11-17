@@ -6,9 +6,11 @@ from backend.app.models.prioritization import CasePrioritization
 from backend.app.models.explanation import CaseExplanation
 from backend.app.models.notification import Notification
 from backend.app.models.courtroom import Courtroom
+from backend.app.models.document import Document
 
 __all__ = [
     "Case",
     "User",
     "Courtroom",
-]
+    "Document",
+    ]
