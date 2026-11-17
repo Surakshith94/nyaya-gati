@@ -1539,6 +1539,46 @@ export default function Home() {
               </p>
             </div>
 
+            {/* Role Dashboard Summary */}
+            {dashboardData && (
+              <div className="mb-8 rounded-lg border bg-white p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-xl font-bold">Dashboard Overview</h2>
+                    <p className="mt-1 text-sm text-gray-600">
+                      Role-specific case and workflow summary.
+                    </p>
+                  </div>
+
+                  <span className="rounded-full bg-gray-100 px-3 py-1 text-sm font-medium">
+                    {role}
+                  </span>
+                </div>
+
+                <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {Object.entries(dashboardData)
+                    .filter(
+                      ([, value]) =>
+                        typeof value === "number" || typeof value === "string",
+                    )
+                    .slice(0, 4)
+                    .map(([key, value]) => (
+                      <div key={key} className="rounded-lg bg-gray-50 p-4">
+                        <p className="text-sm text-gray-500">
+                          {key
+                            .replace(/_/g, " ")
+                            .replace(/\b\w/g, (char) => char.toUpperCase())}
+                        </p>
+
+                        <p className="mt-1 text-2xl font-bold">
+                          {String(value)}
+                        </p>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
             {/* Early Warning */}
             {earlyWarning && (
               <div className="mt-6 rounded-lg border bg-white p-6">
