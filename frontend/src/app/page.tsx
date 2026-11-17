@@ -3109,6 +3109,82 @@ export default function Home() {
               </form>
             )}
 
+            {/* Workflow Priority Queue */}
+            {workflowQueue.length > 0 && (
+              <div className="mt-8 rounded-lg border bg-white p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-xl font-bold">
+                      Workflow Priority Queue
+                    </h2>
+                    <p className="mt-1 text-sm text-gray-600">
+                      Cases ranked by urgency, merit, priority and risk.
+                    </p>
+                  </div>
+
+                  <span className="rounded-full bg-gray-100 px-3 py-1 text-sm font-medium">
+                    {workflowQueue.length} cases
+                  </span>
+                </div>
+
+                <div className="mt-5 overflow-x-auto">
+                  <table className="w-full border-collapse">
+                    <thead>
+                      <tr className="border-b text-left">
+                        <th className="p-3">Rank</th>
+                        <th className="p-3">Case</th>
+                        <th className="p-3">Priority</th>
+                        <th className="p-3">Urgency</th>
+                        <th className="p-3">Merit</th>
+                        <th className="p-3">Risk</th>
+                        <th className="p-3">Queue Score</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {workflowQueue.map((item: any, index: number) => (
+                        <tr key={item.case_id ?? index} className="border-b">
+                          <td className="p-3 font-semibold">
+                            {item.rank ?? index + 1}
+                          </td>
+
+                          <td className="p-3">
+                            {item.case_number || item.case_id || "Unknown case"}
+                          </td>
+
+                          <td className="p-3">
+                            {item.priority_level || item.priority || "—"}
+                          </td>
+
+                          <td className="p-3">
+                            {typeof item.urgency_score === "number"
+                              ? item.urgency_score.toFixed(3)
+                              : "—"}
+                          </td>
+
+                          <td className="p-3">
+                            {typeof item.merit_score === "number"
+                              ? item.merit_score.toFixed(3)
+                              : "—"}
+                          </td>
+
+                          <td className="p-3">
+                            {item.risk_level || item.risk || "LOW"}
+                          </td>
+
+                          <td className="p-3 font-semibold">
+                            {typeof item.queue_score === "number"
+                              ? item.queue_score.toFixed(3)
+                              : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
             {/* Message */}
             {message && <p className="mt-4 text-sm text-gray-600">{message}</p>}
 
