@@ -1,5 +1,5 @@
 import uuid
-
+from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
@@ -218,4 +218,79 @@ def test_get_document_not_found():
     finally:
         delete_test_data(user_id, None)
 
+def test_extract_text_document(tmp_path):
+    user_id = create_test_admin()
+    case_id = create_test_case()
 
+    try:
+        document_path = tmp_path / "petition.txt"
+        document_path.write_text(
+            "This is the petition text for extraction testing.",
+            encoding="utf-8",
+        )
+
+        create_response = client.post(
+            "/documents",
+            json={
+                "case_id": str(case_id),
+                "filename": "petition.txt",
+                "document_type": "PETITION",
+                "content_type": "text/plain",
+                "file_path": str(document_path),
+            },
+            headers=get_auth_headers(user_id),
+        )
+
+        assert create_response.status_code == 201
+
+        document_id = create_response.json()["id"]
+
+        response = client.post(
+            f"/documents/{document_id}/extract",
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 200
+
+        data = response.json()
+
+        assert data["extraction_status"] == "COMPLETED"
+        assert data["extracted_text"] == (
+            "This is the petition text for extraction testing."
+        )
+
+    finally:
+        delete_test_data(user_id, case_id)
+
+
+def test_extract_document_file_not_found():
+    user_id = create_test_admin()
+    case_id = create_test_case()
+
+    try:
+        create_response = client.post(
+            "/documents",
+            json={
+                "case_id": str(case_id),
+                "filename": "missing.txt",
+                "document_type": "PETITION",
+                "content_type": "text/plain",
+                "file_path": "uploads/missing.txt",
+            },
+            headers=get_auth_headers(user_id),
+        )
+
+        assert create_response.status_code == 201
+
+        document_id = create_response.json()["id"]
+
+        response = client.post(
+            f"/documents/{document_id}/extract",
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 404
+        assert "Document file not found" in response.json()["detail"]
+
+    finally:
+        delete_test_data(user_id, case_id)

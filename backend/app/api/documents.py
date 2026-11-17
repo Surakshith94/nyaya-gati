@@ -50,3 +50,32 @@ def list_case_documents(
     db: Session = Depends(get_db),
 ):
     return DocumentService.list_case_documents(db, case_id)
+
+@router.post(
+    "/{document_id}/extract",
+    response_model=DocumentResponse,
+)
+def extract_document_text(
+    document_id: UUID,
+    db: Session = Depends(get_db),
+):
+    try:
+        document = DocumentService.extract_document_text(db, document_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    if document is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found",
+        )
+
+    return document

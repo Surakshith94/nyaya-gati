@@ -49,3 +49,32 @@ class DocumentService:
                 .order_by(Document.created_at.desc())
             ).all()
         )
+        
+    @staticmethod
+    def extract_document_text(
+        db: Session,
+        document_id: UUID,
+    ) -> Document | None:
+        document = DocumentService.get_document(db, document_id)
+
+        if document is None:
+            return None
+
+        from backend.app.services.document_extraction_service import (
+            DocumentExtractionService,
+        )
+
+        try:
+            document.extracted_text = DocumentExtractionService.extract_text(document)
+            document.extraction_status = "COMPLETED"
+        except FileNotFoundError:
+            document.extraction_status = "FAILED"
+            raise
+        except ValueError:
+            document.extraction_status = "FAILED"
+            raise
+
+        db.commit()
+        db.refresh(document)
+
+        return document
