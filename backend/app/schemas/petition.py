@@ -2,6 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+from backend.app.schemas.prioritization import CasePrioritizationResponse
 
 
 class PetitionCreateRequest(BaseModel):
@@ -10,6 +11,14 @@ class PetitionCreateRequest(BaseModel):
     petition_type: str = Field(min_length=1, max_length=100)
     title: str = Field(min_length=1, max_length=500)
     description: str | None = None
+
+
+class PetitionIntakeRequest(PetitionCreateRequest):
+    legal_relevance: float = Field(ge=0, le=1)
+    factual_clarity: float = Field(ge=0, le=1)
+    urgency: float = Field(ge=0, le=1)
+    public_interest: float = Field(ge=0, le=1)
+    procedural_completeness: float = Field(ge=0, le=1)
 
 
 class PetitionUpdateRequest(BaseModel):
@@ -40,5 +49,12 @@ class PetitionResponse(BaseModel):
     resubmission_count: int
     created_at: datetime
     updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class PetitionIntakeResponse(BaseModel):
+    petition: PetitionResponse
+    prioritization: CasePrioritizationResponse
 
     model_config = {"from_attributes": True}

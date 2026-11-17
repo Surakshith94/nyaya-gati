@@ -6,6 +6,7 @@ from backend.app.auth.jwt import create_access_token
 from backend.app.auth.password import hash_password
 from backend.app.db.session import SessionLocal
 from backend.app.main import app
+from backend.app.models.petition import Petition
 from backend.app.models.user import User
 from backend.app.models.case import Case
 from backend.app.models.prioritization import CasePrioritization
@@ -261,4 +262,86 @@ def test_prioritization_case_returns_404_for_missing_case():
         assert response.json()["detail"] == "Case not found"
 
     finally:
+        delete_test_user(user_id)
+        
+        
+def test_petition_intake_creates_petition_and_priority():
+    user_id = create_test_judge()
+    db = SessionLocal()
+    db_user = db.get(User, user_id)
+    db_user.role = "CLERK"
+    db.commit()
+
+
+    case = Case(
+        case_number=f"INTAKE-{uuid.uuid4()}",
+        title="Petition Intake Test Case",
+        case_type="CIVIL",
+        category="TEST",
+    )
+
+    db.add(case)
+    db.commit()
+    db.refresh(case)
+
+    try:
+        response = client.post(
+            "/petitions/intake",
+            headers=get_auth_headers(user_id),
+            json={
+                "case_id": str(case.id),
+                "petition_number": f"PET-{uuid.uuid4()}",
+                "petition_type": "WRIT",
+                "title": "Test Petition",
+                "description": "Petition intake integration test",
+                "legal_relevance": 0.9,
+                "factual_clarity": 0.8,
+                "urgency": 0.7,
+                "public_interest": 0.6,
+                "procedural_completeness": 0.9,
+            },
+        )
+
+        assert response.status_code == 201
+
+        data = response.json()
+
+        assert "petition" in data
+        assert "prioritization" in data
+
+        assert data["petition"]["case_id"] == str(case.id)
+        assert data["petition"]["status"] == "SUBMITTED"
+
+        assert "merit_score" in data["prioritization"]
+        assert "urgency_score" in data["prioritization"]
+        assert "final_priority" in data["prioritization"]
+
+        saved = (
+            db.query(CasePrioritization)
+            .filter(CasePrioritization.case_id == case.id)
+            .first()
+        )
+
+        assert saved is not None
+        assert saved.final_priority == data["prioritization"]["final_priority"]
+
+    finally:
+        if "saved" in locals() and saved:
+            db.delete(saved)
+
+        petitions = (
+            db.query(Petition)
+            .filter(Petition.case_id == case.id)
+            .all()
+        )
+
+        for petition in petitions:
+            db.delete(petition)
+
+        db.flush()
+
+        db.delete(case)
+        db.commit()
+        db.close()
+
         delete_test_user(user_id)

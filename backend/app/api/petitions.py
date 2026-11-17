@@ -2,12 +2,22 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from datetime import date
 
+from backend.app.models.case import Case
+from backend.app.models.hearing import Hearing
+from backend.app.models.timeline_prediction import TimelinePrediction
+from backend.app.models.prioritization import CasePrioritization
+from backend.app.schemas.petition import PetitionIntakeRequest
+from backend.app.schemas.prioritization import CasePrioritizationRequest
+from backend.app.services.prioritization_service import CasePrioritizationService
 from backend.app.auth.permissions import require_permission
 from backend.app.db.session import get_db
 from backend.app.models.user import User
 from backend.app.schemas.petition import (
     PetitionCreateRequest,
+    PetitionIntakeRequest,
+    PetitionIntakeResponse,
     PetitionResponse,
     PetitionUpdateRequest,
 )
@@ -15,12 +25,14 @@ from backend.app.schemas.rbac import Permission
 from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.petition_service import PetitionService
 from backend.app.services.notification_service import NotificationService
+from backend.app.services.prioritization_service import CasePrioritizationService
 
 router = APIRouter(prefix="/petitions", tags=["Petitions"])
 
 petition_service = PetitionService()
 audit_log_service = AuditLogService()
 notification_service = NotificationService()
+prioritization_service = CasePrioritizationService()
 
 @router.post("/", response_model=PetitionResponse)
 def create_petition(
@@ -79,6 +91,129 @@ def list_case_petitions(
         db=db,
         case_id=case_id,
     )
+    
+@router.post(
+    "/intake",
+    status_code=201,
+    response_model=PetitionIntakeResponse,
+)
+def intake_petition(
+    request: PetitionIntakeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.CREATE_CASE)
+    ),
+):
+    case = db.get(Case, request.case_id)
+
+    if case is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Case not found",
+        )
+
+    petition = petition_service.create_petition(
+        db=db,
+        case_id=request.case_id,
+        petition_number=request.petition_number,
+        petition_type=request.petition_type,
+        title=request.title,
+        description=request.description,
+    )
+
+    hearings = (
+        db.query(Hearing)
+        .filter(Hearing.case_id == case.id)
+        .all()
+    )
+
+    hearing_count = len(hearings)
+
+    if hearings:
+        latest_hearing_date = max(
+            hearing.hearing_date for hearing in hearings
+        )
+        days_since_last_hearing = max(
+            0,
+            (date.today() - latest_hearing_date).days,
+        )
+    elif case.filing_date:
+        days_since_last_hearing = max(
+            0,
+            (date.today() - case.filing_date).days,
+        )
+    else:
+        days_since_last_hearing = 0
+
+    case_age_days = (
+        max(0, (date.today() - case.filing_date).days)
+        if case.filing_date
+        else 0
+    )
+
+    timeline = (
+        db.query(TimelinePrediction)
+        .filter(TimelinePrediction.case_id == case.id)
+        .order_by(
+            TimelinePrediction.snapshot_date.desc(),
+            TimelinePrediction.created_at.desc(),
+        )
+        .first()
+    )
+
+    predicted_remaining_days = (
+        timeline.predicted_remaining_duration_days
+        if timeline
+        else 0.0
+    )
+
+    prioritization = prioritization_service.prioritize_case(
+        db=db,
+        case_id=case.id,
+        request=CasePrioritizationRequest(
+            legal_relevance=request.legal_relevance,
+            factual_clarity=request.factual_clarity,
+            urgency=request.urgency,
+            public_interest=request.public_interest,
+            procedural_completeness=request.procedural_completeness,
+            case_age_days=case_age_days,
+            days_since_last_hearing=days_since_last_hearing,
+            hearing_count=hearing_count,
+            predicted_remaining_days=predicted_remaining_days,
+        ),
+    )
+
+    audit_log_service.create_log(
+        db=db,
+        user_id=current_user.id,
+        action="CREATE",
+        entity_type="PETITION_INTAKE",
+        entity_id=str(petition.id),
+        details=(
+            f"Petition {petition.petition_number} submitted "
+            f"and case priority calculated as "
+            f"{prioritization.final_priority}"
+        ),
+    )
+
+    notification_service.create(
+        db=db,
+        user_id=current_user.id,
+        case_id=petition.case_id,
+        notification_type="PETITION_SUBMITTED",
+        title="Petition Submitted",
+        message=(
+            f"Petition {petition.petition_number} "
+            f"has been submitted and prioritized."
+        ),
+    )
+
+    db.commit()
+
+    return {
+        "petition": petition,
+        "prioritization": prioritization,
+    }
 
 
 @router.get(
