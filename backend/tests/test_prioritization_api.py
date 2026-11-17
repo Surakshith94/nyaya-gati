@@ -345,3 +345,65 @@ def test_petition_intake_creates_petition_and_priority():
         db.close()
 
         delete_test_user(user_id)
+
+def test_workflow_queue_returns_ranked_prioritized_case():
+    user_id = create_test_judge()
+    db = SessionLocal()
+
+    case = Case(
+        case_number=f"QUEUE-{uuid.uuid4()}",
+        title="Workflow Queue Test Case",
+        case_type="CIVIL",
+        category="TEST",
+        filing_date=__import__("datetime").date.today(),
+        status="PENDING",
+    )
+
+    db.add(case)
+    db.commit()
+    db.refresh(case)
+
+    prioritization = CasePrioritization(
+        case_id=case.id,
+        merit_score=0.9,
+        urgency_score=0.85,
+        merit_decision="HIGH_MERIT",
+        urgency_priority="CRITICAL",
+        final_priority="CRITICAL",
+    )
+
+    db.add(prioritization)
+    db.commit()
+
+    try:
+        response = client.get(
+            "/workflow/queue",
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 200
+
+        data = response.json()
+
+        assert data["total_cases"] >= 1
+
+        queued_case = next(
+            item
+            for item in data["cases"]
+            if item["case_id"] == str(case.id)
+        )
+
+        assert queued_case["case_number"] == case.case_number
+        assert queued_case["final_priority"] == "CRITICAL"
+        assert queued_case["merit_score"] == 0.9
+        assert queued_case["urgency_score"] == 0.85
+        assert queued_case["queue_score"] > 0
+        assert queued_case["rank"] >= 1
+
+    finally:
+        db.delete(prioritization)
+        db.delete(case)
+        db.commit()
+        db.close()
+
+        delete_test_user(user_id)
