@@ -1511,6 +1511,18 @@ export default function Home() {
                 Logout
               </button>
             </div>
+            <button
+              type="button"
+              className="relative rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50"
+              title="Notifications"
+            >
+              Notifications
+              {unreadNotifications > 0 && (
+                <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">
+                  {unreadNotifications}
+                </span>
+              )}
+            </button>
 
             {/* Logged-in role */}
             <div className="judicial-hero mt-8 rounded-lg bg-gray-100 p-6">
@@ -1538,6 +1550,51 @@ export default function Home() {
                   "Manage case operations, scoring, explanations, and registry oversight."}
               </p>
             </div>
+
+            {notifications.length > 0 && (
+              <div className="mb-6 rounded-lg border bg-white p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-bold">Notifications</h2>
+
+                  <span className="text-sm text-gray-500">
+                    {unreadNotifications} unread
+                  </span>
+                </div>
+
+                <div className="mt-4 space-y-3">
+                  {notifications
+                    .slice(0, 5)
+                    .map((notification: any, index: number) => (
+                      <div
+                        key={notification.id ?? index}
+                        className="rounded-lg border p-4"
+                      >
+                        <div className="flex items-start justify-between gap-4">
+                          <div>
+                            <p className="font-medium">
+                              {notification.title ||
+                                notification.message ||
+                                "Notification"}
+                            </p>
+
+                            {notification.message && notification.title && (
+                              <p className="mt-1 text-sm text-gray-600">
+                                {notification.message}
+                              </p>
+                            )}
+                          </div>
+
+                          {!notification.is_read && !notification.read && (
+                            <span className="rounded-full bg-blue-100 px-2 py-1 text-xs font-medium">
+                              New
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
 
             {/* Role Dashboard Summary */}
             {dashboardData && (
