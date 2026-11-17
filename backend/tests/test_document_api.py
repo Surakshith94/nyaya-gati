@@ -294,3 +294,47 @@ def test_extract_document_file_not_found():
 
     finally:
         delete_test_data(user_id, case_id)
+
+def test_upload_document(tmp_path):
+    user_id = create_test_admin()
+    case_id = create_test_case()
+
+    try:
+        response = client.post(
+            "/documents/upload",
+            data={
+                "case_id": str(case_id),
+                "document_type": "PETITION",
+            },
+            files={
+                "file": (
+                    "petition.txt",
+                    b"This petition was uploaded for testing.",
+                    "text/plain",
+                )
+            },
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 201
+
+        data = response.json()
+
+        assert data["case_id"] == str(case_id)
+        assert data["filename"] == "petition.txt"
+        assert data["document_type"] == "PETITION"
+        assert data["content_type"] == "text/plain"
+        assert data["extraction_status"] == "PENDING"
+        assert data["extracted_text"] is None
+
+        uploaded_path = Path(data["file_path"])
+        assert uploaded_path.exists()
+
+        assert uploaded_path.read_text(encoding="utf-8") == (
+            "This petition was uploaded for testing."
+        )
+
+        uploaded_path.unlink()
+
+    finally:
+        delete_test_data(user_id, case_id)

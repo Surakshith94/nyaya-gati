@@ -1,4 +1,7 @@
-from uuid import UUID
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -50,6 +53,37 @@ def list_case_documents(
     db: Session = Depends(get_db),
 ):
     return DocumentService.list_case_documents(db, case_id)
+
+@router.post(
+    "/upload",
+    response_model=DocumentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_document(
+    case_id: UUID = Form(...),
+    document_type: str = Form(...),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    upload_dir = Path("uploads")
+    upload_dir.mkdir(parents=True, exist_ok=True)
+
+    original_name = Path(file.filename or "document").name
+    stored_name = f"{uuid4()}_{original_name}"
+    file_path = upload_dir / stored_name
+
+    content = await file.read()
+    file_path.write_bytes(content)
+
+    payload = DocumentCreate(
+        case_id=case_id,
+        filename=original_name,
+        document_type=document_type,
+        content_type=file.content_type or "application/octet-stream",
+        file_path=str(file_path),
+    )
+
+    return DocumentService.create_document(db, payload)
 
 @router.post(
     "/{document_id}/extract",
