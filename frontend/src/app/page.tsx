@@ -1539,6 +1539,106 @@ export default function Home() {
               </p>
             </div>
 
+            {/* Early Warning */}
+            {earlyWarning && (
+              <div className="mt-6 rounded-lg border bg-white p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-xl font-bold">
+                      Early Warning Assessment
+                    </h3>
+                    <p className="mt-1 text-sm text-gray-600">
+                      Indicators that may require judicial attention.
+                    </p>
+                  </div>
+
+                  <span className="rounded-full bg-gray-100 px-3 py-1 text-sm font-semibold">
+                    {earlyWarning.warning_level ||
+                      earlyWarning.risk_level ||
+                      earlyWarning.level ||
+                      "LOW"}
+                  </span>
+                </div>
+
+                {Array.isArray(earlyWarning.indicators) &&
+                  earlyWarning.indicators.length > 0 && (
+                    <div className="mt-4">
+                      <p className="text-sm font-semibold">
+                        Warning Indicators
+                      </p>
+
+                      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-700">
+                        {earlyWarning.indicators.map(
+                          (indicator: any, index: number) => (
+                            <li key={index}>
+                              {typeof indicator === "string"
+                                ? indicator
+                                : indicator.description ||
+                                  indicator.name ||
+                                  JSON.stringify(indicator)}
+                            </li>
+                          ),
+                        )}
+                      </ul>
+                    </div>
+                  )}
+
+                {earlyWarning.message && (
+                  <p className="mt-4 text-sm text-gray-700">
+                    {earlyWarning.message}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Vulnerability Assessment */}
+            {vulnerabilityResult && (
+              <div className="mt-6 rounded-lg border bg-white p-6">
+                <h3 className="text-xl font-bold">Vulnerability Assessment</h3>
+
+                <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {vulnerabilityResult.vulnerability_score !== undefined && (
+                    <div className="rounded-lg bg-gray-100 p-4">
+                      <p className="text-sm text-gray-500">
+                        Vulnerability Score
+                      </p>
+                      <p className="mt-1 text-xl font-bold">
+                        {Number(
+                          vulnerabilityResult.vulnerability_score,
+                        ).toFixed(3)}
+                      </p>
+                    </div>
+                  )}
+
+                  {(vulnerabilityResult.vulnerability_level ||
+                    vulnerabilityResult.risk_level) && (
+                    <div className="rounded-lg bg-gray-100 p-4">
+                      <p className="text-sm text-gray-500">Level</p>
+                      <p className="mt-1 text-xl font-bold">
+                        {vulnerabilityResult.vulnerability_level ||
+                          vulnerabilityResult.risk_level}
+                      </p>
+                    </div>
+                  )}
+
+                  {vulnerabilityResult.category && (
+                    <div className="rounded-lg bg-gray-100 p-4">
+                      <p className="text-sm text-gray-500">Category</p>
+                      <p className="mt-1 font-semibold">
+                        {vulnerabilityResult.category}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {vulnerabilityResult.explanation && (
+                  <p className="mt-4 text-sm text-gray-700">
+                    {vulnerabilityResult.explanation}
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* Case Details */}
             {selectedCase && (
               <div className="mt-6 rounded-lg border bg-gray-50 p-6">
