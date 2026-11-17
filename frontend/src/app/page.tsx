@@ -14,6 +14,8 @@ const permissions = {
     "View Explanations",
   ],
   ADMIN: ["Manage Users", "View Audit Logs", "All System Access"],
+  LAWYER: ["View Cases", "View Timeline", "View Explanations"],
+  LITIGANT: ["View Cases", "View Timeline"],
 };
 
 type Role = keyof typeof permissions;
@@ -162,6 +164,15 @@ export default function Home() {
   });
 
   const [explanationResult, setExplanationResult] = useState<any | null>(null);
+  const [workflowQueue, setWorkflowQueue] = useState<any[]>([]);
+  const [dashboardData, setDashboardData] = useState<any | null>(null);
+  const [earlyWarning, setEarlyWarning] = useState<any | null>(null);
+  const [vulnerabilityResult, setVulnerabilityResult] = useState<any | null>(
+    null,
+  );
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
@@ -185,6 +196,14 @@ export default function Home() {
         setMessage("Cannot connect to backend");
       });
   }, []);
+
+  useEffect(() => {
+    if (!role) return;
+
+    loadWorkflowQueue();
+    loadDashboardData();
+    loadNotifications();
+  }, [role]);
 
   async function login(event: FormEvent) {
     event.preventDefault();
@@ -256,6 +275,170 @@ export default function Home() {
       setMessage("");
     } catch {
       setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function loadWorkflowQueue() {
+    const token = localStorage.getItem("access_token");
+
+    if (!token) return;
+
+    try {
+      const response = await fetch("http://localhost:8000/workflow/queue", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Failed to load workflow queue");
+        return;
+      }
+
+      setWorkflowQueue(Array.isArray(data) ? data : data.queue || []);
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function loadDashboardData() {
+    const token = localStorage.getItem("access_token");
+
+    if (!token || !role) return;
+
+    try {
+      let endpoint = "";
+
+      if (role === "JUDGE") {
+        endpoint = "http://localhost:8000/dashboard/judge";
+      } else if (role === "LAWYER") {
+        endpoint = "http://localhost:8000/dashboard/lawyer";
+      } else if (role === "LITIGANT") {
+        endpoint = "http://localhost:8000/dashboard/litigant";
+      } else {
+        return;
+      }
+
+      const response = await fetch(endpoint, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.detail || "Failed to load dashboard");
+        return;
+      }
+
+      setDashboardData(data);
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function loadEarlyWarning(caseId: string) {
+    const token = localStorage.getItem("access_token");
+
+    if (!token) return;
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/early-warning/cases/${caseId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setEarlyWarning(null);
+        return;
+      }
+
+      setEarlyWarning(data);
+    } catch {
+      setEarlyWarning(null);
+    }
+  }
+
+  async function loadNotifications() {
+    const token = localStorage.getItem("access_token");
+
+    if (!token) return;
+
+    try {
+      const [notificationsResponse, unreadResponse] = await Promise.all([
+        fetch("http://localhost:8000/notifications/", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }),
+        fetch("http://localhost:8000/notifications/unread-count", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }),
+      ]);
+
+      const notificationsData = await notificationsResponse.json();
+      const unreadData = await unreadResponse.json();
+
+      if (notificationsResponse.ok) {
+        setNotifications(
+          Array.isArray(notificationsData)
+            ? notificationsData
+            : notificationsData.notifications || [],
+        );
+      }
+
+      if (unreadResponse.ok) {
+        setUnreadNotifications(
+          Number(
+            unreadData.unread_count ??
+              unreadData.count ??
+              unreadData.total ??
+              0,
+          ),
+        );
+      }
+    } catch {
+      setNotifications([]);
+      setUnreadNotifications(0);
+    }
+  }
+
+  async function loadVulnerability(caseId: string) {
+    const token = localStorage.getItem("access_token");
+
+    if (!token) return;
+
+    try {
+      const response = await fetch(
+        `http://localhost:8000/vulnerability/cases/${caseId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setVulnerabilityResult(null);
+        return;
+      }
+
+      setVulnerabilityResult(data);
+    } catch {
+      setVulnerabilityResult(null);
     }
   }
 
@@ -369,8 +552,15 @@ export default function Home() {
       }
 
       const data = await response.json();
-
       setSelectedCase(data);
+
+      await Promise.all([
+        loadCaseHistory(data.id),
+        loadTimelineHistory(data.id),
+        loadEarlyWarning(data.id),
+        loadVulnerability(data.id),
+      ]);
+
       setMessage("");
     } catch {
       setMessage("Cannot connect to backend");
@@ -1084,17 +1274,234 @@ export default function Home() {
 
   if (role) {
     return (
-      <main className="min-h-screen bg-gray-100 p-8">
+      <main className="judicial-dashboard min-h-screen bg-gray-100 p-8">
+        <style jsx global>{`
+          .judicial-dashboard {
+            --ink: #172b3a;
+            --muted: #687783;
+            --paper: #fffefa;
+            --line: #e6e8e4;
+            --accent: #a77a3e;
+            perspective: 1400px;
+            color: var(--ink);
+            background:
+              radial-gradient(ellipse at 9% 0%, #e8eee9 0, transparent 34%),
+              radial-gradient(ellipse at 100% 80%, #e7e1d3 0, transparent 28%),
+              #f3f4f0;
+            font-family: var(--font-geist-sans), Arial, sans-serif;
+          }
+          .judicial-dashboard > div {
+            max-width: 76rem;
+            animation: judicial-arrive 650ms cubic-bezier(0.2, 0.75, 0.25, 1)
+              both;
+          }
+          .judicial-dashboard > div > div:first-child {
+            padding: clamp(1.25rem, 3vw, 2.75rem);
+            border: 1px solid #e8e9e3;
+            border-radius: 1.5rem;
+            background: var(--paper);
+            box-shadow:
+              0 2px 3px #1c344008,
+              0 30px 80px -38px #243a4066,
+              0 1px 0 #ffffff inset;
+            transform: translateZ(0);
+            transition:
+              box-shadow 250ms ease,
+              transform 250ms ease;
+          }
+          .judicial-dashboard > div > div:first-child:hover {
+            box-shadow:
+              0 4px 8px #1c34400c,
+              0 38px 90px -38px #243a4073,
+              0 1px 0 #ffffff inset;
+            transform: translateY(-2px);
+          }
+          .judicial-dashboard h1,
+          .judicial-dashboard h2,
+          .judicial-dashboard h3 {
+            color: var(--ink);
+            letter-spacing: -0.035em;
+          }
+          .judicial-dashboard h1 {
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: clamp(1.85rem, 4vw, 2.5rem);
+            letter-spacing: -0.045em;
+          }
+          .judicial-dashboard .judicial-hero {
+            position: relative;
+            overflow: hidden;
+            border: 1px solid #dfe7e2;
+            background:
+              radial-gradient(ellipse at 92% 8%, #ffffffc7, transparent 30%),
+              linear-gradient(125deg, #edf2ee, #e6ece8 58%, #f6f1e7);
+            box-shadow:
+              0 12px 30px -22px #19344647,
+              0 1px 0 #fff inset;
+          }
+          .judicial-dashboard .judicial-hero::after {
+            position: absolute;
+            top: -4rem;
+            right: -2rem;
+            width: 13rem;
+            height: 13rem;
+            border: 1px solid #a77a3e24;
+            border-radius: 50%;
+            box-shadow:
+              0 0 0 1.5rem #a77a3e08,
+              0 0 0 3rem #a77a3e05;
+            content: "";
+            pointer-events: none;
+          }
+          .judicial-dashboard button {
+            min-height: 2.65rem;
+            border: 1px solid transparent;
+            border-radius: 0.7rem;
+            padding: 0.65rem 1rem;
+            font-size: 0.875rem;
+            font-weight: 600;
+            letter-spacing: 0.005em;
+            box-shadow: 0 1px 2px #172b3a12;
+            transition:
+              transform 160ms ease,
+              box-shadow 160ms ease,
+              filter 160ms ease;
+          }
+          .judicial-dashboard button:hover {
+            filter: brightness(1.08);
+            transform: translateY(-1px);
+            box-shadow: 0 7px 16px #172b3a1c;
+          }
+          .judicial-dashboard button:focus-visible,
+          .judicial-dashboard input:focus-visible,
+          .judicial-dashboard select:focus-visible,
+          .judicial-dashboard textarea:focus-visible {
+            outline: 3px solid #b28a5270;
+            outline-offset: 2px;
+          }
+          .judicial-dashboard button.bg-black,
+          .judicial-dashboard button.bg-gray-700 {
+            background: #193446;
+          }
+          .judicial-dashboard button.bg-blue-600,
+          .judicial-dashboard button.bg-blue-700 {
+            background: #315d70;
+          }
+          .judicial-dashboard button.bg-green-700 {
+            background: #486b58;
+          }
+          .judicial-dashboard button.bg-purple-600,
+          .judicial-dashboard button.bg-purple-700 {
+            background: #66577d;
+          }
+          .judicial-dashboard button.bg-orange-600 {
+            background: #a66d37;
+          }
+          .judicial-dashboard button.bg-gray-500,
+          .judicial-dashboard button.bg-gray-600 {
+            background: #687783;
+          }
+          .judicial-dashboard input,
+          .judicial-dashboard select,
+          .judicial-dashboard textarea {
+            min-height: 2.8rem;
+            border: 1px solid #dfe3df;
+            border-radius: 0.7rem;
+            background: #fff;
+            color: var(--ink);
+            box-shadow: 0 1px 2px #172b3a08;
+          }
+          .judicial-dashboard input::placeholder,
+          .judicial-dashboard textarea::placeholder {
+            color: #89949a;
+          }
+          .judicial-dashboard [class*="rounded-lg"][class*="border"],
+          .judicial-dashboard [class*="rounded-lg"][class*="bg-gray-50"],
+          .judicial-dashboard [class*="rounded-lg"][class*="bg-white"] {
+            border-color: var(--line);
+            border-radius: 1rem;
+            box-shadow: 0 5px 16px -14px #19344680;
+            transition:
+              box-shadow 200ms ease,
+              transform 200ms ease;
+          }
+          .judicial-dashboard [class*="rounded-lg"][class*="border"]:hover,
+          .judicial-dashboard [class*="rounded-lg"][class*="bg-gray-50"]:hover,
+          .judicial-dashboard [class*="rounded-lg"][class*="bg-white"]:hover {
+            box-shadow: 0 12px 24px -18px #1934468c;
+          }
+          .judicial-dashboard table {
+            overflow: hidden;
+            border: 1px solid var(--line);
+            border-radius: 0.9rem;
+            color: #334753;
+            font-size: 0.9rem;
+          }
+          .judicial-dashboard th {
+            background: #f3f5f2;
+            color: #52636c;
+            font-size: 0.73rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+          }
+          .judicial-dashboard td,
+          .judicial-dashboard th {
+            border-color: var(--line);
+          }
+          .judicial-dashboard tbody tr:hover {
+            background: #f8f8f4;
+          }
+          @keyframes judicial-arrive {
+            from {
+              opacity: 0;
+              transform: translateY(14px) scale(0.992);
+            }
+            to {
+              opacity: 1;
+              transform: translateY(0) scale(1);
+            }
+          }
+          .judicial-dashboard .text-gray-500,
+          .judicial-dashboard .text-gray-600 {
+            color: var(--muted);
+          }
+          .judicial-dashboard .text-gray-700 {
+            color: #435661;
+          }
+          @media (max-width: 640px) {
+            .judicial-dashboard {
+              padding: 1rem;
+            }
+            .judicial-dashboard > div > div:first-child {
+              border-radius: 1.1rem;
+            }
+            .judicial-dashboard button {
+              max-width: 100%;
+              margin: 0.25rem 0.25rem 0.25rem 0;
+            }
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .judicial-dashboard *,
+            .judicial-dashboard *::before,
+            .judicial-dashboard *::after {
+              animation-duration: 0.01ms !important;
+              animation-iteration-count: 1 !important;
+              scroll-behavior: auto !important;
+              transition-duration: 0.01ms !important;
+            }
+          }
+        `}</style>
         <div className="mx-auto max-w-5xl">
           <div className="rounded-lg bg-white p-8 shadow">
             {/* Header */}
             <div className="flex items-center justify-between">
               <div>
+                <p className="mb-1 text-xs font-semibold uppercase tracking-[0.2em] text-amber-700">
+                  Court administration
+                </p>
                 <h1 className="text-3xl font-bold">NYAYA-GATI</h1>
 
-                <p className="mt-2 text-gray-600">
-                  Judicial Case Management System
-                </p>
+                <p className="mt-2 text-gray-600">Judicial case management</p>
               </div>
 
               <button
@@ -1106,8 +1513,10 @@ export default function Home() {
             </div>
 
             {/* Logged-in role */}
-            <div className="mt-8 rounded-lg bg-gray-100 p-6">
-              <p className="text-sm text-gray-500">Logged in as</p>
+            <div className="judicial-hero mt-8 rounded-lg bg-gray-100 p-6">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">
+                Logged in as
+              </p>
               <h2 className="mt-1 text-2xl font-bold">
                 {role === "ADMIN" && "Administrator Dashboard"}
                 {role === "JUDGE" && "Judge Dashboard"}
@@ -2764,39 +3173,443 @@ export default function Home() {
     /* Login */
   }
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gray-100 p-6">
-      <form
-        onSubmit={login}
-        className="w-full max-w-md rounded-lg bg-white p-8 shadow"
-      >
-        <h1 className="text-3xl font-bold">NYAYA-GATI</h1>
+    <main className="judicial-login min-h-screen bg-gray-100">
+      <style jsx global>{`
+        .judicial-login {
+          --ink: #172b3a;
+          --muted: #71808a;
+          --gold: #c69b5c;
+          position: relative;
+          display: grid;
+          min-height: 100vh;
+          grid-template-columns: minmax(0, 1fr) minmax(22rem, 0.82fr);
+          align-items: center;
+          gap: clamp(2rem, 7vw, 7rem);
+          overflow: hidden;
+          padding: clamp(1.5rem, 7vw, 7rem);
+          color: var(--ink);
+          background:
+            radial-gradient(ellipse at 15% 10%, #41637a 0, transparent 36%),
+            radial-gradient(ellipse at 95% 85%, #987349 0, transparent 27%),
+            radial-gradient(ellipse at 50% 50%, #1d3a4b 0, transparent 62%),
+            #152c3a;
+          font-family: var(--font-geist-sans), Arial, sans-serif;
+        }
+        .judicial-login::before,
+        .judicial-login::after {
+          position: absolute;
+          border: 1px solid #ffffff0d;
+          border-radius: 50%;
+          content: "";
+          pointer-events: none;
+        }
+        .judicial-login::before {
+          top: -23rem;
+          left: 23%;
+          width: 54rem;
+          height: 54rem;
+          box-shadow:
+            0 0 0 4rem #ffffff04,
+            0 0 0 8rem #ffffff03;
+        }
+        .judicial-login::after {
+          right: -10rem;
+          bottom: -19rem;
+          width: 42rem;
+          height: 42rem;
+        }
+        .judicial-login .login-story,
+        .judicial-login .login-panel {
+          position: relative;
+          z-index: 1;
+          animation: login-arrive 800ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+        }
+        .judicial-login .login-story {
+          max-width: 38rem;
+          color: #f7f5ef;
+          animation-delay: 80ms;
+        }
+        .judicial-login .login-eyebrow {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.65rem;
+          color: #e7c994;
+          font-size: 0.72rem;
+          font-weight: 700;
+          letter-spacing: 0.19em;
+          text-transform: uppercase;
+        }
+        .judicial-login .login-eyebrow::before {
+          width: 1.8rem;
+          height: 1px;
+          background: var(--gold);
+          content: "";
+        }
+        .judicial-login .login-headline {
+          max-width: 10ch;
+          margin-top: 1.5rem;
+          color: #fffefa;
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: clamp(3.2rem, 6.7vw, 6.4rem);
+          font-weight: 500;
+          letter-spacing: -0.065em;
+          line-height: 0.99;
+        }
+        .judicial-login .login-description {
+          max-width: 32rem;
+          margin-top: 1.5rem;
+          color: #d0dbe0;
+          font-size: clamp(1rem, 1.4vw, 1.15rem);
+          line-height: 1.8;
+        }
+        .judicial-login .login-seal-stage {
+          position: relative;
+          display: grid;
+          width: min(100%, 25rem);
+          min-height: 15rem;
+          margin-top: 2rem;
+          place-items: center;
+          perspective: 900px;
+        }
+        .judicial-login .login-seal {
+          position: relative;
+          display: grid;
+          width: 10rem;
+          height: 10rem;
+          place-items: center;
+          border: 1px solid #dfbf88;
+          border-radius: 50%;
+          background:
+            radial-gradient(circle at 34% 25%, #f0d7a866, transparent 26%),
+            linear-gradient(145deg, #35596a, #193646 68%, #122a39);
+          box-shadow:
+            0 1.3rem 2rem -1.2rem #07151c,
+            0 0 0 0.55rem #ffffff08,
+            0 0 0 0.6rem #c69b5c55,
+            0 0 3rem #c69b5c35,
+            inset 1px 2px 2px #ffffff5c,
+            inset -8px -12px 20px #07192380;
+          transform: rotateX(12deg) rotateY(-15deg);
+          animation: seal-float 5s ease-in-out infinite;
+        }
+        .judicial-login .login-seal::before,
+        .judicial-login .login-seal::after {
+          position: absolute;
+          border: 1px solid #dfbf885e;
+          border-radius: 50%;
+          content: "";
+        }
+        .judicial-login .login-seal::before {
+          inset: 0.55rem;
+        }
+        .judicial-login .login-seal::after {
+          inset: -1.1rem;
+          border-style: dashed;
+          opacity: 0.6;
+        }
+        .judicial-login .login-seal svg {
+          width: 4.3rem;
+          height: 4.3rem;
+          color: #e9cd9c;
+          filter: drop-shadow(0 3px 4px #07192390);
+        }
+        .judicial-login .seal-orbit {
+          position: absolute;
+          width: 14rem;
+          height: 5.2rem;
+          border: 1px solid #d7bc8b38;
+          border-radius: 50%;
+          transform: rotate(-24deg);
+        }
+        .judicial-login .seal-orbit::after {
+          position: absolute;
+          top: 0.42rem;
+          right: 2.25rem;
+          width: 0.52rem;
+          height: 0.52rem;
+          border-radius: 50%;
+          background: #e5c28a;
+          box-shadow: 0 0 1rem #e5c28a;
+          content: "";
+        }
+        .judicial-login .story-note {
+          display: flex;
+          align-items: center;
+          gap: 0.75rem;
+          margin-top: 0.4rem;
+          color: #d0dbe0;
+          font-size: 0.82rem;
+          letter-spacing: 0.03em;
+        }
+        .judicial-login .story-note span {
+          width: 0.42rem;
+          height: 0.42rem;
+          border-radius: 50%;
+          background: #d6bd8b;
+          box-shadow: 0 0 0 0.3rem #d6bd8b20;
+        }
+        .judicial-login .login-panel {
+          width: 100%;
+          justify-self: end;
+          animation-delay: 180ms;
+        }
+        .judicial-login form {
+          position: relative;
+          overflow: hidden;
+          width: 100%;
+          max-width: 30rem;
+          margin-left: auto;
+          padding: clamp(2rem, 4vw, 3.2rem);
+          border: 1px solid #ffffffad;
+          border-radius: 1.5rem;
+          background: linear-gradient(145deg, #ffffff, #fffefa 75%), #fffefa;
+          box-shadow:
+            0 2rem 5rem -2rem #06141caa,
+            0 0 0 0.6rem #ffffff08,
+            inset 0 1px 0 #fff;
+          transform: perspective(1200px) rotateY(-2deg);
+          transition:
+            transform 350ms ease,
+            box-shadow 350ms ease;
+        }
+        .judicial-login form:hover {
+          box-shadow:
+            0 2.5rem 6rem -2rem #06141cb8,
+            0 0 0 0.6rem #ffffff0c,
+            inset 0 1px 0 #fff;
+          transform: perspective(1200px) rotateY(0deg) translateY(-3px);
+        }
+        .judicial-login form::before {
+          position: absolute;
+          inset: 0 0 auto;
+          height: 0.32rem;
+          background: linear-gradient(90deg, #a77a3e, #e4d0a6, #a77a3e);
+          content: "";
+        }
+        .judicial-login h1 {
+          color: var(--ink);
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: clamp(2.15rem, 4vw, 2.55rem);
+          letter-spacing: -0.05em;
+        }
+        .judicial-login .login-kicker {
+          color: #9a6d35;
+          font-size: 0.68rem;
+          font-weight: 700;
+          letter-spacing: 0.18em;
+          text-transform: uppercase;
+        }
+        .judicial-login .login-caption {
+          color: var(--muted);
+        }
+        .judicial-login input {
+          min-height: 3.2rem;
+          border: 1px solid #dfe3df;
+          border-radius: 0.75rem;
+          background: #fff;
+          color: var(--ink);
+          transition:
+            border-color 160ms ease,
+            box-shadow 160ms ease;
+        }
+        .judicial-login input:focus {
+          border-color: #a77a3e;
+          outline: 0;
+          box-shadow: 0 0 0 4px #a77a3e22;
+        }
+        .judicial-login input::placeholder {
+          color: #89949a;
+        }
+        .judicial-login button {
+          min-height: 3.2rem;
+          border: 0;
+          border-radius: 0.75rem;
+          background: #193446;
+          font-size: 0.95rem;
+          font-weight: 650;
+          box-shadow: 0 8px 18px #19344626;
+          transition:
+            transform 160ms ease,
+            background 160ms ease;
+        }
+        .judicial-login button:hover {
+          transform: translateY(-1px);
+          background: #254a5e;
+        }
+        .judicial-login button:focus-visible {
+          outline: 3px solid #a77a3e88;
+          outline-offset: 3px;
+        }
+        @keyframes login-arrive {
+          from {
+            opacity: 0;
+            transform: translateY(20px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        @keyframes seal-float {
+          0%,
+          100% {
+            transform: translateY(0) rotateX(12deg) rotateY(-15deg);
+          }
+          50% {
+            transform: translateY(-9px) rotateX(16deg) rotateY(-10deg);
+          }
+        }
+        @media (max-width: 900px) {
+          .judicial-login {
+            grid-template-columns: minmax(0, 1fr) minmax(20rem, 0.9fr);
+            gap: 2rem;
+            padding: 3rem;
+          }
+          .judicial-login .login-headline {
+            font-size: clamp(3rem, 7vw, 4.8rem);
+          }
+          .judicial-login .login-seal-stage {
+            min-height: 12rem;
+          }
+          .judicial-login .login-seal {
+            width: 8rem;
+            height: 8rem;
+          }
+        }
+        @media (max-width: 680px) {
+          .judicial-login {
+            grid-template-columns: 1fr;
+            gap: 1.5rem;
+            padding: 2rem 1.25rem;
+          }
+          .judicial-login .login-story {
+            padding: 1rem 0.35rem 0;
+          }
+          .judicial-login .login-headline {
+            max-width: 12ch;
+            margin-top: 1rem;
+            font-size: clamp(2.8rem, 12vw, 4rem);
+          }
+          .judicial-login .login-description {
+            margin-top: 0.85rem;
+            font-size: 0.95rem;
+          }
+          .judicial-login .login-seal-stage {
+            position: absolute;
+            top: -0.7rem;
+            right: 0;
+            width: 6rem;
+            min-height: 6rem;
+            margin: 0;
+            opacity: 0.62;
+            transform: scale(0.54);
+            transform-origin: top right;
+          }
+          .judicial-login .story-note {
+            margin-top: 0.75rem;
+            font-size: 0.72rem;
+          }
+          .judicial-login form {
+            max-width: none;
+            padding: 2rem 1.5rem;
+            transform: none;
+          }
+          .judicial-login form:hover {
+            transform: translateY(-2px);
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .judicial-login *,
+          .judicial-login *::before,
+          .judicial-login *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            scroll-behavior: auto !important;
+            transition-duration: 0.01ms !important;
+          }
+        }
+      `}</style>
+      <section className="login-story" aria-label="About Nyaya-Gati">
+        <p className="login-eyebrow">Court administration, reimagined</p>
+        <h2 className="login-headline">Justice, with clarity.</h2>
+        <p className="login-description">
+          A thoughtful workspace for the people who keep every case moving.
+          Bring court operations, case insight, and the next step into focus.
+        </p>
+        <div className="login-seal-stage" aria-hidden="true">
+          <div className="seal-orbit" />
+          <div className="login-seal">
+            <svg viewBox="0 0 72 72" fill="none">
+              <path
+                d="M36 13v39M21 25h30M24 25 14 43h20L24 25Zm24 0L38 43h20L48 25ZM29 57h14M25 62h22M36 9v4"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+              />
+              <path
+                d="M12 43c1.6 4.2 4.4 6.3 12 6.3s10.4-2.1 12-6.3M36 43c1.6 4.2 4.4 6.3 12 6.3S58.4 47.2 60 43"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeWidth="1.5"
+              />
+            </svg>
+          </div>
+        </div>
+        <p className="story-note">
+          <span />
+          Secure access for court staff
+        </p>
+      </section>
 
-        <p className="mt-2 text-gray-600">Judicial Case Management System</p>
+      <div className="login-panel">
+        <form onSubmit={login} className="rounded-lg bg-white p-8 shadow">
+          <p className="login-kicker mb-3">Court administration</p>
+          <h1>NYAYA-GATI</h1>
 
-        <input
-          className="mt-8 w-full rounded border p-3"
-          placeholder="Username"
-          value={username}
-          onChange={(event) => setUsername(event.target.value)}
-        />
+          <p className="login-caption mt-2 text-sm">Judicial case management</p>
+          <div className="mt-7 border-t border-gray-200 pt-6">
+            <p className="text-sm font-semibold text-slate-800">
+              Welcome to your secure workspace
+            </p>
+            <p className="mt-1 text-sm text-gray-600">
+              Sign in with your court staff credentials.
+            </p>
+          </div>
 
-        <input
-          className="mt-4 w-full rounded border p-3"
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
+          <label className="mt-6 block text-sm font-medium text-slate-700">
+            Username
+            <input
+              className="mt-2 w-full rounded border p-3"
+              autoComplete="username"
+              placeholder="Enter your username"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+            />
+          </label>
 
-        <button
-          type="submit"
-          className="mt-6 w-full rounded bg-black p-3 text-white"
-        >
-          Login
-        </button>
+          <label className="mt-4 block text-sm font-medium text-slate-700">
+            Password
+            <input
+              className="mt-2 w-full rounded border p-3"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </label>
 
-        {message && <p className="mt-4 text-sm text-gray-600">{message}</p>}
-      </form>
+          <button
+            type="submit"
+            className="mt-6 w-full rounded bg-black p-3 text-white"
+          >
+            Sign in
+          </button>
+
+          {message && <p className="mt-4 text-sm text-gray-600">{message}</p>}
+        </form>
+      </div>
     </main>
   );
 }
