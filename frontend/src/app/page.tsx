@@ -34,6 +34,7 @@ export default function Home() {
   });
 
   const [cases, setCases] = useState<any[]>([]);
+  const [caseSearch, setCaseSearch] = useState("");
   const [selectedCase, setSelectedCase] = useState<any | null>(null);
   const [caseHistory, setCaseHistory] = useState<any | null>(null);
   const [showCreateCase, setShowCreateCase] = useState(false);
@@ -87,6 +88,15 @@ export default function Home() {
     petition_type: "",
     title: "",
     description: "",
+    legal_provisions: "",
+    legal_grounds: "",
+    legal_precedents: "",
+    factual_statement: "",
+    supporting_documents: "",
+    affected_people_count: "",
+    public_service_impact: false,
+    public_safety_impact: false,
+    public_resource_environment_impact: false,
   });
 
   const [petitions, setPetitions] = useState<any[]>([]);
@@ -172,7 +182,26 @@ export default function Home() {
   );
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const filteredCases = cases.filter((item) => {
+    const query = caseSearch.trim().toLowerCase();
 
+    if (!query) {
+      return true;
+    }
+
+    return [
+      item.id,
+      item.case_number,
+      item.title,
+      item.category,
+      item.case_type,
+      item.status,
+    ].some((value) =>
+      String(value ?? "")
+        .toLowerCase()
+        .includes(query),
+    );
+  });
   useEffect(() => {
     const token = localStorage.getItem("access_token");
 
@@ -538,6 +567,9 @@ export default function Home() {
 
     setMessage("Loading case details...");
     setCaseHistory(null);
+    setPetitions([]);
+    setSelectedPetition(null);
+    setPrioritizationResult(null);
 
     try {
       const response = await fetch(`http://localhost:8000/cases/${caseId}`, {
@@ -559,7 +591,28 @@ export default function Home() {
         loadTimelineHistory(data.id),
         loadEarlyWarning(data.id),
         loadVulnerability(data.id),
+        loadPetitions(data.id),
       ]);
+
+      try {
+        const prioritizationResponse = await fetch(
+          `http://localhost:8000/prioritization/cases/${data.id}/latest`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        );
+
+        if (prioritizationResponse.ok) {
+          const prioritizationData = await prioritizationResponse.json();
+          setPrioritizationResult(prioritizationData);
+        } else if (prioritizationResponse.status === 404) {
+          setPrioritizationResult(null);
+        }
+      } catch {
+        setPrioritizationResult(null);
+      }
 
       setMessage("");
     } catch {
@@ -856,7 +909,7 @@ export default function Home() {
     setMessage("Creating petition...");
 
     try {
-      const response = await fetch("http://localhost:8000/petitions/", {
+      const response = await fetch("http://localhost:8000/petitions/intake", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -865,6 +918,10 @@ export default function Home() {
         body: JSON.stringify({
           case_id: selectedCase.id,
           ...newPetition,
+          affected_people_count:
+            newPetition.affected_people_count === ""
+              ? null
+              : Number(newPetition.affected_people_count),
         }),
       });
 
@@ -877,12 +934,22 @@ export default function Home() {
 
       setMessage("Petition created successfully");
       setShowCreatePetition(false);
+      setPrioritizationResult(data.prioritization);
 
       setNewPetition({
         petition_number: "",
         petition_type: "",
         title: "",
         description: "",
+        legal_provisions: "",
+        legal_grounds: "",
+        legal_precedents: "",
+        factual_statement: "",
+        supporting_documents: "",
+        affected_people_count: "",
+        public_service_impact: false,
+        public_safety_impact: false,
+        public_resource_environment_impact: false,
       });
     } catch {
       setMessage("Cannot connect to backend");
@@ -1872,6 +1939,123 @@ export default function Home() {
                     }
                   />
 
+                  <textarea
+                    className="w-full rounded border p-3"
+                    placeholder="Legal Provisions"
+                    value={newPetition.legal_provisions}
+                    onChange={(event) =>
+                      setNewPetition({
+                        ...newPetition,
+                        legal_provisions: event.target.value,
+                      })
+                    }
+                  />
+
+                  <textarea
+                    className="w-full rounded border p-3"
+                    placeholder="Legal Grounds"
+                    value={newPetition.legal_grounds}
+                    onChange={(event) =>
+                      setNewPetition({
+                        ...newPetition,
+                        legal_grounds: event.target.value,
+                      })
+                    }
+                  />
+
+                  <textarea
+                    className="w-full rounded border p-3"
+                    placeholder="Legal Precedents"
+                    value={newPetition.legal_precedents}
+                    onChange={(event) =>
+                      setNewPetition({
+                        ...newPetition,
+                        legal_precedents: event.target.value,
+                      })
+                    }
+                  />
+
+                  <textarea
+                    className="w-full rounded border p-3"
+                    placeholder="Factual Statement"
+                    value={newPetition.factual_statement}
+                    onChange={(event) =>
+                      setNewPetition({
+                        ...newPetition,
+                        factual_statement: event.target.value,
+                      })
+                    }
+                  />
+
+                  <textarea
+                    className="w-full rounded border p-3"
+                    placeholder="Supporting Documents"
+                    value={newPetition.supporting_documents}
+                    onChange={(event) =>
+                      setNewPetition({
+                        ...newPetition,
+                        supporting_documents: event.target.value,
+                      })
+                    }
+                  />
+
+                  <input
+                    type="number"
+                    min="0"
+                    className="w-full rounded border p-3"
+                    placeholder="Affected People Count"
+                    value={newPetition.affected_people_count}
+                    onChange={(event) =>
+                      setNewPetition({
+                        ...newPetition,
+                        affected_people_count: event.target.value,
+                      })
+                    }
+                  />
+
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={newPetition.public_service_impact}
+                      onChange={(event) =>
+                        setNewPetition({
+                          ...newPetition,
+                          public_service_impact: event.target.checked,
+                        })
+                      }
+                    />
+                    Public Service Impact
+                  </label>
+
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={newPetition.public_safety_impact}
+                      onChange={(event) =>
+                        setNewPetition({
+                          ...newPetition,
+                          public_safety_impact: event.target.checked,
+                        })
+                      }
+                    />
+                    Public Safety Impact
+                  </label>
+
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={newPetition.public_resource_environment_impact}
+                      onChange={(event) =>
+                        setNewPetition({
+                          ...newPetition,
+                          public_resource_environment_impact:
+                            event.target.checked,
+                        })
+                      }
+                    />
+                    Public Resource / Environment Impact
+                  </label>
+
                   <div className="flex gap-3">
                     <button
                       type="submit"
@@ -2170,7 +2354,7 @@ export default function Home() {
             )}
             {meritResult && (
               <div className="mt-6 rounded-lg border bg-white p-6">
-                <h2 className="text-xl font-bold">Merit Scoring Result</h2>
+                <p className="mt-4 text-gray-600">Case Merit Score</p>
 
                 <p className="mt-4 text-gray-600">Merit Score</p>
 
@@ -3387,41 +3571,103 @@ export default function Home() {
 
             {/* Cases Table */}
             {cases.length > 0 && (
-              <div className="mt-6 overflow-x-auto">
-                <table className="w-full border-collapse">
-                  <thead>
-                    <tr className="border-b text-left">
-                      <th className="p-3">Case Number</th>
+              <div className="mt-6">
+                {/* Search Header */}
+                <div className="mb-4 rounded-lg border bg-white p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                      <h3 className="text-lg font-semibold">Cases</h3>
 
-                      <th className="p-3">Title</th>
+                      <p className="mt-1 text-sm text-gray-500">
+                        Find a case by case number, ID, title, category, type,
+                        or status.
+                      </p>
+                    </div>
 
-                      <th className="p-3">Type</th>
+                    <div className="flex w-full gap-2 sm:w-auto">
+                      <input
+                        type="text"
+                        value={caseSearch}
+                        onChange={(event) => setCaseSearch(event.target.value)}
+                        placeholder="Search cases..."
+                        className="w-full rounded-lg border px-4 py-2 text-sm outline-none focus:ring-2 sm:w-80"
+                      />
 
-                      <th className="p-3">Status</th>
-                    </tr>
-                  </thead>
+                      {caseSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setCaseSearch("")}
+                          className="rounded-lg border px-4 py-2 text-sm"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
 
-                  <tbody>
-                    {cases.map((item) => (
-                      <tr key={item.id} className="border-b">
-                        <td className="p-3">
-                          <button
-                            onClick={() => loadCaseDetails(item.id)}
-                            className="font-medium underline"
+                  <div className="mt-3 text-sm text-gray-500">
+                    {filteredCases.length}{" "}
+                    {filteredCases.length === 1 ? "case" : "cases"} found
+                  </div>
+                </div>
+
+                {/* Results */}
+                {filteredCases.length > 0 ? (
+                  <div className="overflow-x-auto rounded-lg border bg-white">
+                    <table className="w-full border-collapse">
+                      <thead>
+                        <tr className="border-b bg-gray-50 text-left">
+                          <th className="p-3">Case Number</th>
+                          <th className="p-3">Title</th>
+                          <th className="p-3">Type</th>
+                          <th className="p-3">Status</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {filteredCases.map((item) => (
+                          <tr
+                            key={item.id}
+                            className="border-b last:border-b-0 hover:bg-gray-50"
                           >
-                            {item.case_number}
-                          </button>
-                        </td>
+                            <td className="p-3">
+                              <button
+                                type="button"
+                                onClick={() => loadCaseDetails(item.id)}
+                                className="font-medium underline"
+                              >
+                                {item.case_number}
+                              </button>
+                            </td>
 
-                        <td className="p-3">{item.title}</td>
+                            <td className="p-3">{item.title || "—"}</td>
 
-                        <td className="p-3">{item.case_type}</td>
+                            <td className="p-3">{item.case_type || "—"}</td>
 
-                        <td className="p-3">{item.status}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                            <td className="p-3">{item.status || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="rounded-lg border bg-white p-6 text-center">
+                    <p className="font-medium text-gray-700">No cases found</p>
+
+                    <p className="mt-1 text-sm text-gray-500">
+                      Try searching with a different case number, ID, title, or
+                      category.
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() => setCaseSearch("")}
+                      className="mt-3 rounded-lg border px-4 py-2 text-sm"
+                    >
+                      Show All Cases
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

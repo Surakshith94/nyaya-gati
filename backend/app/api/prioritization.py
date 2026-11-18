@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from backend.app.auth.permissions import require_permission
@@ -12,6 +13,7 @@ from backend.app.schemas.prioritization import (
     CasePrioritizationResponse,
     InternalCasePrioritizationRequest,
 )
+from backend.app.models.prioritization import CasePrioritization
 from backend.app.schemas.rbac import Permission
 from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.petition_merit_input_service import (
@@ -161,3 +163,30 @@ def prioritize_case_for_case(
             status_code=404,
             detail=str(exc),
         )
+
+
+@router.get(
+    "/cases/{case_id}/latest",
+    response_model=CasePrioritizationRecordResponse,
+)
+def get_latest_prioritization(
+    case_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.SCORE_CASE)
+    ),
+):
+    result = (
+        db.query(CasePrioritization)
+        .filter(CasePrioritization.case_id == case_id)
+        .order_by(desc(CasePrioritization.created_at))
+        .first()
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No prioritization found for this case",
+        )
+
+    return result

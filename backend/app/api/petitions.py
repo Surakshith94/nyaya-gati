@@ -132,6 +132,17 @@ def intake_petition(
         petition_type=request.petition_type,
         title=request.title,
         description=request.description,
+        legal_provisions=request.legal_provisions,
+        legal_grounds=request.legal_grounds,
+        legal_precedents=request.legal_precedents,
+        factual_statement=request.factual_statement,
+        supporting_documents=request.supporting_documents,
+        affected_people_count=request.affected_people_count,
+        public_service_impact=request.public_service_impact,
+        public_safety_impact=request.public_safety_impact,
+        public_resource_environment_impact=(
+            request.public_resource_environment_impact
+        ),
     )
 
     hearings = (
