@@ -222,11 +222,11 @@ def test_score_case_returns_404_for_missing_case():
             "/merit/cases/00000000-0000-0000-0000-000000000000/score",
             headers=get_auth_headers(user_id),
             json={
-                "legal_relevance": 0.9,
-                "factual_clarity": 0.8,
-                "urgency": 0.7,
-                "public_interest": 0.6,
-                "procedural_completeness": 0.9,
+                "legal_relevance": 0.5,
+                "factual_clarity": 0.5,
+                "urgency": 0.5,
+                "public_interest": 0.5,
+                "procedural_completeness": 0.5,
             },
         )
 

@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -43,6 +43,51 @@ class Petition(Base):
 
     description: Mapped[str | None] = mapped_column(
         Text,
+        nullable=True,
+    )
+    
+    legal_provisions: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    legal_grounds: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    legal_precedents: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    factual_statement: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    supporting_documents: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    affected_people_count: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+
+    public_service_impact: Mapped[bool | None] = mapped_column(
+        Boolean,
+        nullable=True,
+    )
+
+    public_safety_impact: Mapped[bool | None] = mapped_column(
+        Boolean,
+        nullable=True,
+    )
+
+    public_resource_environment_impact: Mapped[bool | None] = mapped_column(
+        Boolean,
         nullable=True,
     )
 

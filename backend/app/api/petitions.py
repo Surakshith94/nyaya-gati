@@ -1,18 +1,16 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
 from datetime import date
 
-from backend.app.models.case import Case
-from backend.app.models.hearing import Hearing
-from backend.app.models.timeline_prediction import TimelinePrediction
-from backend.app.models.prioritization import CasePrioritization
-from backend.app.schemas.petition import PetitionIntakeRequest
-from backend.app.schemas.prioritization import CasePrioritizationRequest
-from backend.app.services.prioritization_service import CasePrioritizationService
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
 from backend.app.auth.permissions import require_permission
 from backend.app.db.session import get_db
+from backend.app.models.case import Case
+from backend.app.models.hearing import Hearing
+from backend.app.models.prioritization import CasePrioritization
+from backend.app.models.timeline_prediction import TimelinePrediction
 from backend.app.models.user import User
 from backend.app.schemas.petition import (
     PetitionCreateRequest,
@@ -21,11 +19,21 @@ from backend.app.schemas.petition import (
     PetitionResponse,
     PetitionUpdateRequest,
 )
+
+from backend.app.schemas.prioritization import InternalCasePrioritizationRequest
 from backend.app.schemas.rbac import Permission
 from backend.app.services.audit_log_service import AuditLogService
-from backend.app.services.petition_service import PetitionService
 from backend.app.services.notification_service import NotificationService
-from backend.app.services.prioritization_service import CasePrioritizationService
+from backend.app.services.petition_merit_input_service import (
+    PetitionMeritInputService,
+)
+from backend.app.services.petition_service import PetitionService
+from backend.app.services.pre_merit_urgency_service import (
+    PreMeritUrgencyService,
+)
+from backend.app.services.prioritization_service import (
+    CasePrioritizationService,
+)
 
 router = APIRouter(prefix="/petitions", tags=["Petitions"])
 
@@ -33,6 +41,9 @@ petition_service = PetitionService()
 audit_log_service = AuditLogService()
 notification_service = NotificationService()
 prioritization_service = CasePrioritizationService()
+petition_merit_input_service = PetitionMeritInputService()
+pre_merit_urgency_service = PreMeritUrgencyService()
+
 
 @router.post("/", response_model=PetitionResponse)
 def create_petition(
@@ -59,6 +70,7 @@ def create_petition(
         entity_id=str(petition.id),
         details=f"Petition {petition.petition_number} created",
     )
+
     notification_service.create(
         db=db,
         user_id=current_user.id,
@@ -70,11 +82,11 @@ def create_petition(
             f"has been submitted."
         ),
     )
+
     db.commit()
 
-
-
     return petition
+
 
 @router.get(
     "/case/{case_id}",
@@ -91,7 +103,8 @@ def list_case_petitions(
         db=db,
         case_id=case_id,
     )
-    
+
+
 @router.post(
     "/intake",
     status_code=201,
@@ -133,15 +146,18 @@ def intake_petition(
         latest_hearing_date = max(
             hearing.hearing_date for hearing in hearings
         )
+
         days_since_last_hearing = max(
             0,
             (date.today() - latest_hearing_date).days,
         )
+
     elif case.filing_date:
         days_since_last_hearing = max(
             0,
             (date.today() - case.filing_date).days,
         )
+
     else:
         days_since_last_hearing = 0
 
@@ -167,15 +183,38 @@ def intake_petition(
         else 0.0
     )
 
+    merit_inputs = petition_merit_input_service.calculate(
+        legal_provisions=request.legal_provisions,
+        legal_grounds=request.legal_grounds,
+        legal_precedents=request.legal_precedents,
+        factual_statement=request.factual_statement,
+        supporting_documents=request.supporting_documents,
+        affected_people_count=request.affected_people_count,
+        public_service_impact=request.public_service_impact,
+        public_safety_impact=request.public_safety_impact,
+        public_resource_environment_impact=(
+            request.public_resource_environment_impact
+        ),
+    )
+
+    pre_merit_urgency = pre_merit_urgency_service.calculate(
+        case_age_days=case_age_days,
+        days_since_last_hearing=days_since_last_hearing,
+        hearing_count=hearing_count,
+        predicted_remaining_days=predicted_remaining_days,
+    )
+
     prioritization = prioritization_service.prioritize_case(
         db=db,
         case_id=case.id,
-        request=CasePrioritizationRequest(
-            legal_relevance=request.legal_relevance,
-            factual_clarity=request.factual_clarity,
-            urgency=request.urgency,
-            public_interest=request.public_interest,
-            procedural_completeness=request.procedural_completeness,
+        request=InternalCasePrioritizationRequest(
+            legal_relevance=merit_inputs.legal_relevance,
+            factual_clarity=merit_inputs.factual_clarity,
+            urgency=pre_merit_urgency,
+            public_interest=merit_inputs.public_interest,
+            procedural_completeness=(
+                merit_inputs.procedural_completeness
+            ),
             case_age_days=case_age_days,
             days_since_last_hearing=days_since_last_hearing,
             hearing_count=hearing_count,
@@ -296,9 +335,10 @@ def update_petition(
             ),
         )
 
-        db.commit()
+    db.commit()
 
-        return updated_petition
+    return updated_petition
+
 
 @router.post(
     "/{petition_id}/resubmit",
@@ -334,7 +374,10 @@ def resubmit_petition(
             action="RESUBMIT",
             entity_type="PETITION",
             entity_id=str(updated_petition.id),
-            details=f"Petition {updated_petition.petition_number} resubmitted",
+            details=(
+                f"Petition {updated_petition.petition_number} "
+                f"resubmitted"
+            ),
         )
 
         notification_service.create(
@@ -351,8 +394,8 @@ def resubmit_petition(
 
         db.commit()
 
-
         return updated_petition
+
     except ValueError as exc:
         raise HTTPException(
             status_code=400,

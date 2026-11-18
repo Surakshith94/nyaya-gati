@@ -1,21 +1,28 @@
-from fastapi import APIRouter, Depends
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
 from backend.app.auth.permissions import require_permission
+from backend.app.db.session import get_db
 from backend.app.models.user import User
 from backend.app.schemas.prioritization import (
     CasePrioritizationRecordResponse,
     CasePrioritizationRequest,
     CasePrioritizationResponse,
+    InternalCasePrioritizationRequest,
 )
-from uuid import UUID
-
-from fastapi import APIRouter, Depends, HTTPException
 from backend.app.schemas.rbac import Permission
-from sqlalchemy.orm import Session
-
-from backend.app.db.session import get_db
 from backend.app.services.audit_log_service import AuditLogService
-from backend.app.services.prioritization_service import CasePrioritizationService
+from backend.app.services.petition_merit_input_service import (
+    PetitionMeritInputService,
+)
+from backend.app.services.pre_merit_urgency_service import (
+    PreMeritUrgencyService,
+)
+from backend.app.services.prioritization_service import (
+    CasePrioritizationService,
+)
 
 
 router = APIRouter(
@@ -25,6 +32,8 @@ router = APIRouter(
 
 prioritization_service = CasePrioritizationService()
 audit_log_service = AuditLogService()
+petition_merit_input_service = PetitionMeritInputService()
+pre_merit_urgency_service = PreMeritUrgencyService()
 
 
 @router.post(
@@ -38,7 +47,40 @@ def prioritize_case(
         require_permission(Permission.SCORE_CASE)
     ),
 ):
-    result = prioritization_service.prioritize(request)
+    merit_inputs = petition_merit_input_service.calculate(
+        legal_provisions=request.legal_provisions,
+        legal_grounds=request.legal_grounds,
+        legal_precedents=request.legal_precedents,
+        factual_statement=request.factual_statement,
+        supporting_documents=request.supporting_documents,
+        affected_people_count=request.affected_people_count,
+        public_service_impact=request.public_service_impact,
+        public_safety_impact=request.public_safety_impact,
+        public_resource_environment_impact=(
+            request.public_resource_environment_impact
+        ),
+    )
+
+    pre_merit_urgency = pre_merit_urgency_service.calculate(
+        case_age_days=request.case_age_days,
+        days_since_last_hearing=request.days_since_last_hearing,
+        hearing_count=request.hearing_count,
+        predicted_remaining_days=request.predicted_remaining_days,
+    )
+
+    internal_request = InternalCasePrioritizationRequest(
+        legal_relevance=merit_inputs.legal_relevance,
+        factual_clarity=merit_inputs.factual_clarity,
+        urgency=pre_merit_urgency,
+        public_interest=merit_inputs.public_interest,
+        procedural_completeness=merit_inputs.procedural_completeness,
+        case_age_days=request.case_age_days,
+        days_since_last_hearing=request.days_since_last_hearing,
+        hearing_count=request.hearing_count,
+        predicted_remaining_days=request.predicted_remaining_days,
+    )
+
+    result = prioritization_service.prioritize(internal_request)
 
     audit_log_service.create_log(
         db=db,
@@ -49,6 +91,7 @@ def prioritize_case(
     )
 
     return result
+
 
 @router.post(
     "/cases/{case_id}/score",
@@ -62,12 +105,57 @@ def prioritize_case_for_case(
         require_permission(Permission.SCORE_CASE)
     ),
 ):
+    merit_inputs = petition_merit_input_service.calculate(
+        legal_provisions=request.legal_provisions,
+        legal_grounds=request.legal_grounds,
+        legal_precedents=request.legal_precedents,
+        factual_statement=request.factual_statement,
+        supporting_documents=request.supporting_documents,
+        affected_people_count=request.affected_people_count,
+        public_service_impact=request.public_service_impact,
+        public_safety_impact=request.public_safety_impact,
+        public_resource_environment_impact=(
+            request.public_resource_environment_impact
+        ),
+    )
+
+    pre_merit_urgency = pre_merit_urgency_service.calculate(
+        case_age_days=request.case_age_days,
+        days_since_last_hearing=request.days_since_last_hearing,
+        hearing_count=request.hearing_count,
+        predicted_remaining_days=request.predicted_remaining_days,
+    )
+
+    internal_request = InternalCasePrioritizationRequest(
+        legal_relevance=merit_inputs.legal_relevance,
+        factual_clarity=merit_inputs.factual_clarity,
+        urgency=pre_merit_urgency,
+        public_interest=merit_inputs.public_interest,
+        procedural_completeness=merit_inputs.procedural_completeness,
+        case_age_days=request.case_age_days,
+        days_since_last_hearing=request.days_since_last_hearing,
+        hearing_count=request.hearing_count,
+        predicted_remaining_days=request.predicted_remaining_days,
+    )
+
     try:
-        return prioritization_service.prioritize_case(
-            db,
-            case_id,
-            request,
+        result = prioritization_service.prioritize_case(
+            db=db,
+            case_id=case_id,
+            request=internal_request,
         )
+
+        audit_log_service.create_log(
+            db=db,
+            user_id=current_user.id,
+            action="SCORE",
+            entity_type="CASE",
+            entity_id=str(case_id),
+            details="Case prioritization score generated",
+        )
+
+        return result
+
     except ValueError as exc:
         raise HTTPException(
             status_code=404,

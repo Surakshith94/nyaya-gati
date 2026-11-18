@@ -2,7 +2,9 @@ from sqlalchemy.orm import Session
 
 from backend.app.models.case import Case
 from backend.app.models.prioritization import CasePrioritization
-from backend.app.schemas.prioritization import CasePrioritizationRequest
+from backend.app.schemas.prioritization import (
+    InternalCasePrioritizationRequest,
+)
 from backend.app.schemas.merit import MeritScoreRequest
 from backend.app.schemas.urgency import UrgencyScoreRequest
 from backend.app.services.merit_service import MeritScoringService
@@ -14,7 +16,7 @@ class CasePrioritizationService:
         self.merit_service = MeritScoringService()
         self.urgency_service = UrgencyScoringService()
 
-    def prioritize(self, request: CasePrioritizationRequest) -> dict:
+    def prioritize(self, request: InternalCasePrioritizationRequest) -> dict:
         merit_result = self.merit_service.score(
             MeritScoreRequest(
                 legal_relevance=request.legal_relevance,
@@ -59,7 +61,7 @@ class CasePrioritizationService:
         self,
         db: Session,
         case_id,
-        request: CasePrioritizationRequest,
+        request: InternalCasePrioritizationRequest,
     ) -> CasePrioritization:
         case = db.get(Case, case_id)
 

@@ -1,9 +1,11 @@
-from backend.app.schemas.prioritization import CasePrioritizationRequest
+from backend.app.schemas.prioritization import (
+    InternalCasePrioritizationRequest,
+)
 from backend.app.services.prioritization_service import CasePrioritizationService
 
 
 def test_critical_final_priority():
-    request = CasePrioritizationRequest(
+    request = InternalCasePrioritizationRequest(
         legal_relevance=1.0,
         factual_clarity=1.0,
         urgency=1.0,
@@ -25,7 +27,7 @@ def test_critical_final_priority():
 
 
 def test_low_final_priority():
-    request = CasePrioritizationRequest(
+    request = InternalCasePrioritizationRequest(
         legal_relevance=0.0,
         factual_clarity=0.0,
         urgency=0.0,
@@ -47,7 +49,7 @@ def test_low_final_priority():
 
 
 def test_merit_can_raise_final_priority():
-    request = CasePrioritizationRequest(
+    request = InternalCasePrioritizationRequest(
         legal_relevance=1.0,
         factual_clarity=1.0,
         urgency=1.0,

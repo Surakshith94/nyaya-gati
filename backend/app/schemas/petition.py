@@ -14,11 +14,17 @@ class PetitionCreateRequest(BaseModel):
 
 
 class PetitionIntakeRequest(PetitionCreateRequest):
-    legal_relevance: float = Field(ge=0, le=1)
-    factual_clarity: float = Field(ge=0, le=1)
-    urgency: float = Field(ge=0, le=1)
-    public_interest: float = Field(ge=0, le=1)
-    procedural_completeness: float = Field(ge=0, le=1)
+    legal_provisions: str | None = None
+    legal_grounds: str | None = None
+    legal_precedents: str | None = None
+
+    factual_statement: str | None = None
+    supporting_documents: str | None = None
+
+    affected_people_count: int | None = Field(default=None, ge=0)
+    public_service_impact: bool | None = None
+    public_safety_impact: bool | None = None
+    public_resource_environment_impact: bool | None = None
 
 
 class PetitionUpdateRequest(BaseModel):
