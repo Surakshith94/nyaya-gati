@@ -118,8 +118,6 @@ export default function Home() {
     protected_positive_rate: "0.75",
     reference_positive_rate: "1.0",
   });
-  const [showMeritForm, setShowMeritForm] = useState(false);
-
   const [showPrioritizationForm, setShowPrioritizationForm] = useState(false);
 
   const [prioritizationInput, setPrioritizationInput] = useState({
@@ -137,14 +135,6 @@ export default function Home() {
   const [prioritizationResult, setPrioritizationResult] = useState<any | null>(
     null,
   );
-
-  const [meritInput, setMeritInput] = useState({
-    legal_relevance: "0.9",
-    factual_clarity: "0.8",
-    urgency: "0.7",
-    public_interest: "0.6",
-    procedural_completeness: "0.9",
-  });
 
   const [meritResult, setMeritResult] = useState<any | null>(null);
 
@@ -569,6 +559,7 @@ export default function Home() {
     setCaseHistory(null);
     setPetitions([]);
     setSelectedPetition(null);
+    setMeritResult(null);
     setPrioritizationResult(null);
 
     try {
@@ -660,31 +651,21 @@ export default function Home() {
     }
   }
 
-  async function calculateMerit(event: FormEvent) {
-    event.preventDefault();
-
+  async function calculateMerit() {
     const token = localStorage.getItem("access_token");
 
     if (!token || !selectedCase) return;
 
-    setMessage("Calculating merit score...");
+    setMessage("Calculating case-level merit score...");
 
     try {
       const response = await fetch(
-        `http://localhost:8000/merit/cases/${selectedCase.id}/score`,
+        `http://localhost:8000/merit/cases/${selectedCase.id}/auto-score`,
         {
           method: "POST",
           headers: {
-            "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({
-            legal_relevance: Number(meritInput.legal_relevance),
-            factual_clarity: Number(meritInput.factual_clarity),
-            urgency: Number(meritInput.urgency),
-            public_interest: Number(meritInput.public_interest),
-            procedural_completeness: Number(meritInput.procedural_completeness),
-          }),
         },
       );
 
@@ -696,8 +677,7 @@ export default function Home() {
       }
 
       setMeritResult(data);
-      setShowMeritForm(false);
-      setMessage("Merit score calculated successfully");
+      setMessage("Case-level merit score calculated successfully");
     } catch {
       setMessage("Cannot connect to backend");
     }
@@ -1860,7 +1840,7 @@ export default function Home() {
                 )}
                 {["ADMIN", "JUDGE", "REGISTRAR"].includes(role) && (
                   <button
-                    onClick={() => setShowMeritForm(true)}
+                    onClick={calculateMerit}
                     className="ml-3 rounded bg-green-700 px-5 py-3 text-white"
                   >
                     Calculate Merit Score
@@ -2075,57 +2055,6 @@ export default function Home() {
                 </form>
               </div>
             )}
-            {showMeritForm && selectedCase && (
-              <div className="mt-6 rounded-lg border bg-gray-50 p-6">
-                <h2 className="text-xl font-bold">Merit Scoring</h2>
-
-                <form onSubmit={calculateMerit} className="mt-4 space-y-4">
-                  {Object.entries(meritInput).map(([key, value]) => (
-                    <div key={key}>
-                      <label className="mb-1 block font-medium">
-                        {key
-                          .replaceAll("_", " ")
-                          .replace(/\b\w/g, (c) => c.toUpperCase())}
-                      </label>
-
-                      <input
-                        type="number"
-                        min="0"
-                        max="1"
-                        step="0.01"
-                        required
-                        className="w-full rounded border p-3"
-                        value={value}
-                        onChange={(event) =>
-                          setMeritInput({
-                            ...meritInput,
-                            [key]: event.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                  ))}
-
-                  <div className="flex gap-3">
-                    <button
-                      type="submit"
-                      className="rounded bg-black px-5 py-3 text-white"
-                    >
-                      Calculate Score
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowMeritForm(false)}
-                      className="rounded bg-gray-500 px-5 py-3 text-white"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              </div>
-            )}
-
             {showPrioritizationForm && selectedCase && (
               <div className="mt-6 rounded-lg border bg-gray-50 p-6">
                 <h2 className="text-xl font-bold">Case Prioritization</h2>
@@ -2353,10 +2282,12 @@ export default function Home() {
               </div>
             )}
             {meritResult && (
-              <div className="mt-6 rounded-lg border bg-white p-6">
-                <p className="mt-4 text-gray-600">Case Merit Score</p>
+              <div className="mt-6 rounded-lg border border-green-200 bg-white p-6">
+                <h2 className="text-xl font-bold">
+                  Case-Level Merit Assessment
+                </h2>
 
-                <p className="mt-4 text-gray-600">Merit Score</p>
+                <p className="mt-3 text-sm text-gray-600">Merit Score</p>
 
                 <h3 className="text-3xl font-bold">
                   {meritResult.merit_score.toFixed(3)}
@@ -2366,15 +2297,43 @@ export default function Home() {
                   <strong>Decision:</strong> {meritResult.decision}
                 </p>
 
-                <p className="mt-2 text-sm text-gray-500">
-                  Record ID: {meritResult.id}
+                <div className="mt-4 grid grid-cols-2 gap-2 border-t pt-3 text-sm text-gray-700 sm:grid-cols-3">
+                  <p>
+                    <strong>Legal Relevance:</strong>{" "}
+                    {Number(meritResult.legal_relevance).toFixed(2)}
+                  </p>
+                  <p>
+                    <strong>Factual Clarity:</strong>{" "}
+                    {Number(meritResult.factual_clarity).toFixed(2)}
+                  </p>
+                  <p>
+                    <strong>Urgency:</strong>{" "}
+                    {Number(meritResult.urgency).toFixed(2)}
+                  </p>
+                  <p>
+                    <strong>Public Interest:</strong>{" "}
+                    {Number(meritResult.public_interest).toFixed(2)}
+                  </p>
+                  <p>
+                    <strong>Procedural Completeness:</strong>{" "}
+                    {Number(meritResult.procedural_completeness).toFixed(2)}
+                  </p>
+                </div>
+
+                <p className="mt-3 text-xs text-gray-500">
+                  Derived deterministically from case record, documents,
+                  hearings, and timeline data. Record ID: {meritResult.id}
                 </p>
               </div>
             )}
 
             {prioritizationResult && (
-              <div className="mt-6 rounded-lg border bg-white p-6">
-                <h2 className="text-xl font-bold">Prioritization Result</h2>
+              <div className="mt-6 rounded-lg border-2 border-orange-200 bg-orange-50/30 p-6">
+                <h2 className="text-xl font-bold">
+                  {petitions.length > 0
+                    ? "Petition Prioritization"
+                    : "Case Prioritization"}
+                </h2>
 
                 <div className="mt-4 space-y-3">
                   <p>

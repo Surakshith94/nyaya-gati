@@ -235,4 +235,116 @@ def test_score_case_returns_404_for_missing_case():
 
     finally:
         delete_test_user(user_id)
-   
+
+
+def test_auto_score_case_derives_and_persists_merit_score():
+    from datetime import date
+    from backend.app.models.document import Document
+
+    user_id = create_test_judge()
+    db = SessionLocal()
+
+    case = Case(
+        case_number=f"AUTO-MERIT-{uuid.uuid4()}",
+        title="Auto Merit Test Case",
+        case_type="CIVIL",
+        category="PIL",
+        description="Detailed factual background for case.",
+        filing_date=date.today(),
+    )
+
+    db.add(case)
+    db.commit()
+    db.refresh(case)
+
+    document = Document(
+        case_id=case.id,
+        filename="facts.txt",
+        document_type="EVIDENCE",
+        content_type="text/plain",
+        file_path="/tmp/facts.txt",
+        extraction_status="COMPLETED",
+        extracted_text="Extracted factual content.",
+    )
+    db.add(document)
+    db.commit()
+
+    try:
+        response = client.post(
+            f"/merit/cases/{case.id}/auto-score",
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 200
+
+        data = response.json()
+        assert data["case_id"] == str(case.id)
+        assert data["legal_relevance"] == 1.0
+        assert data["factual_clarity"] == 1.0
+        assert data["public_interest"] == 0.5
+        assert data["procedural_completeness"] == 1.0
+        assert 0.0 <= data["urgency"] <= 1.0
+
+        expected_merit = round(
+            0.30 * data["legal_relevance"]
+            + 0.20 * data["factual_clarity"]
+            + 0.20 * data["urgency"]
+            + 0.15 * data["public_interest"]
+            + 0.15 * data["procedural_completeness"],
+            4,
+        )
+        assert data["merit_score"] == expected_merit
+
+        saved = (
+            db.query(MeritScore)
+            .filter(MeritScore.case_id == case.id)
+            .first()
+        )
+        assert saved is not None
+        assert saved.merit_score == expected_merit
+
+    finally:
+        db.query(MeritScore).filter(MeritScore.case_id == case.id).delete()
+        db.query(Document).filter(Document.case_id == case.id).delete()
+        db.delete(case)
+        db.commit()
+        db.close()
+        delete_test_user(user_id)
+
+
+def test_auto_score_case_returns_404_for_missing_case():
+    user_id = create_test_judge()
+
+    try:
+        response = client.post(
+            "/merit/cases/00000000-0000-0000-0000-000000000000/auto-score",
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Case not found"
+
+    finally:
+        delete_test_user(user_id)
+
+
+def test_clerk_cannot_auto_score_case():
+    user_id = create_test_judge()
+
+    try:
+        db = SessionLocal()
+        user = db.get(User, user_id)
+        user.role = "CLERK"
+        db.commit()
+        db.close()
+
+        response = client.post(
+            "/merit/cases/00000000-0000-0000-0000-000000000000/auto-score",
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Permission denied"
+
+    finally:
+        delete_test_user(user_id)
