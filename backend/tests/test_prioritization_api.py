@@ -427,3 +427,143 @@ def test_workflow_queue_returns_ranked_prioritized_case():
         db.close()
 
         delete_test_user(user_id)
+
+
+def test_auto_prioritize_case_without_petition():
+    from datetime import date
+    from backend.app.models.document import Document
+
+    user_id = create_test_judge()
+    db = SessionLocal()
+
+    case = Case(
+        case_number=f"AUTO-PRIO-{uuid.uuid4()}",
+        title="Auto Prioritization Case",
+        case_type="CIVIL",
+        category="PIL",
+        description="Public water supply disruption.",
+        filing_date=date.today(),
+        status="PENDING",
+    )
+    db.add(case)
+    db.commit()
+    db.refresh(case)
+
+    document = Document(
+        case_id=case.id,
+        filename="report.txt",
+        document_type="EVIDENCE",
+        content_type="text/plain",
+        file_path="/tmp/report.txt",
+        extraction_status="COMPLETED",
+        extracted_text="Verified report details.",
+    )
+    db.add(document)
+    db.commit()
+
+    try:
+        response = client.post(
+            f"/prioritization/cases/{case.id}/auto-score",
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["case_id"] == str(case.id)
+        assert 0.0 <= data["merit_score"] <= 1.0
+        assert 0.0 <= data["urgency_score"] <= 1.0
+        assert data["final_priority"] in {"CRITICAL", "HIGH", "MODERATE", "LOW"}
+
+        saved = (
+            db.query(CasePrioritization)
+            .filter(CasePrioritization.case_id == case.id)
+            .first()
+        )
+        assert saved is not None
+
+    finally:
+        db.query(CasePrioritization).filter(
+            CasePrioritization.case_id == case.id
+        ).delete()
+        db.query(Document).filter(Document.case_id == case.id).delete()
+        db.delete(case)
+        db.commit()
+        db.close()
+        delete_test_user(user_id)
+
+
+def test_auto_prioritize_case_with_petition():
+    from datetime import date
+    from backend.app.models.petition import Petition
+
+    user_id = create_test_judge()
+    db = SessionLocal()
+
+    case = Case(
+        case_number=f"AUTO-PET-PRIO-{uuid.uuid4()}",
+        title="Petition Prioritization Case",
+        case_type="CIVIL",
+        category="GENERAL",
+        filing_date=date.today(),
+        status="PENDING",
+    )
+    db.add(case)
+    db.commit()
+    db.refresh(case)
+
+    petition = Petition(
+        case_id=case.id,
+        petition_number=f"PET-{uuid.uuid4()}",
+        petition_type="WRIT",
+        title="Urgent public water petition",
+        description="Public drinking water protection.",
+        legal_provisions="Article 21",
+        legal_grounds="Right to safe drinking water",
+        legal_precedents="Subhash Kumar v. State of Bihar",
+        factual_statement="Municipal supply contaminated.",
+        supporting_documents="Lab test report attached.",
+        affected_people_count=5000,
+        public_service_impact=True,
+        public_safety_impact=True,
+        public_resource_environment_impact=True,
+    )
+    db.add(petition)
+    db.commit()
+
+    try:
+        response = client.post(
+            f"/prioritization/cases/{case.id}/auto-score",
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["case_id"] == str(case.id)
+        assert data["merit_decision"] == "HIGH_MERIT"
+        assert data["final_priority"] in {"CRITICAL", "HIGH"}
+
+    finally:
+        db.query(CasePrioritization).filter(
+            CasePrioritization.case_id == case.id
+        ).delete()
+        db.query(Petition).filter(Petition.case_id == case.id).delete()
+        db.delete(case)
+        db.commit()
+        db.close()
+        delete_test_user(user_id)
+
+
+def test_auto_prioritize_case_returns_404_for_missing_case():
+    user_id = create_test_judge()
+
+    try:
+        response = client.post(
+            "/prioritization/cases/00000000-0000-0000-0000-000000000000/auto-score",
+            headers=get_auth_headers(user_id),
+        )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Case not found"
+
+    finally:
+        delete_test_user(user_id)

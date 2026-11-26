@@ -118,20 +118,6 @@ export default function Home() {
     protected_positive_rate: "0.75",
     reference_positive_rate: "1.0",
   });
-  const [showPrioritizationForm, setShowPrioritizationForm] = useState(false);
-
-  const [prioritizationInput, setPrioritizationInput] = useState({
-    legal_relevance: "1",
-    factual_clarity: "1",
-    urgency: "1",
-    public_interest: "1",
-    procedural_completeness: "1",
-    case_age_days: "0",
-    days_since_last_hearing: "0",
-    hearing_count: "0",
-    predicted_remaining_days: "0",
-  });
-
   const [prioritizationResult, setPrioritizationResult] = useState<any | null>(
     null,
   );
@@ -683,9 +669,7 @@ export default function Home() {
     }
   }
 
-  async function calculatePrioritization(event: FormEvent) {
-    event.preventDefault();
-
+  async function calculatePrioritization() {
     const token = localStorage.getItem("access_token");
 
     if (!token || !selectedCase) return;
@@ -694,21 +678,12 @@ export default function Home() {
 
     try {
       const response = await fetch(
-        `http://localhost:8000/prioritization/cases/${selectedCase.id}/score`,
+        `http://localhost:8000/prioritization/cases/${selectedCase.id}/auto-score`,
         {
           method: "POST",
           headers: {
-            "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify(
-            Object.fromEntries(
-              Object.entries(prioritizationInput).map(([key, value]) => [
-                key,
-                Number(value),
-              ]),
-            ),
-          ),
         },
       );
 
@@ -720,7 +695,6 @@ export default function Home() {
       }
 
       setPrioritizationResult(data);
-      setShowPrioritizationForm(false);
       setMessage("Case prioritization calculated successfully");
     } catch {
       setMessage("Cannot connect to backend");
@@ -1849,7 +1823,7 @@ export default function Home() {
 
                 {["ADMIN", "JUDGE", "REGISTRAR"].includes(role) && (
                   <button
-                    onClick={() => setShowPrioritizationForm(true)}
+                    onClick={calculatePrioritization}
                     className="rounded bg-orange-600 px-5 py-3 text-white"
                   >
                     Calculate Prioritization
@@ -2055,59 +2029,6 @@ export default function Home() {
                 </form>
               </div>
             )}
-            {showPrioritizationForm && selectedCase && (
-              <div className="mt-6 rounded-lg border bg-gray-50 p-6">
-                <h2 className="text-xl font-bold">Case Prioritization</h2>
-
-                <form
-                  onSubmit={calculatePrioritization}
-                  className="mt-4 space-y-4"
-                >
-                  {Object.entries(prioritizationInput).map(([key, value]) => (
-                    <div key={key}>
-                      <label className="mb-1 block font-medium">
-                        {key
-                          .replaceAll("_", " ")
-                          .replace(/\b\w/g, (c) => c.toUpperCase())}
-                      </label>
-
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        required
-                        className="w-full rounded border p-3"
-                        value={value}
-                        onChange={(event) =>
-                          setPrioritizationInput({
-                            ...prioritizationInput,
-                            [key]: event.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                  ))}
-
-                  <div className="flex gap-3">
-                    <button
-                      type="submit"
-                      className="rounded bg-black px-5 py-3 text-white"
-                    >
-                      Calculate Priority
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowPrioritizationForm(false)}
-                      className="rounded bg-gray-500 px-5 py-3 text-white"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              </div>
-            )}
-
             {/* Case History */}
             {caseHistory && (
               <div className="mt-6 rounded-lg border bg-white p-6">
