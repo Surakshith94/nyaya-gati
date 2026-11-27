@@ -129,6 +129,61 @@ export default function Home() {
   });
   const [showFairness, setShowFairness] = useState(false);
 
+  function computeFairnessRatesFromData(caseList: any[] = cases) {
+    if (Array.isArray(caseList) && caseList.length >= 2) {
+      const groupA = caseList.filter(
+        (c: any) => String(c.case_type || "").toUpperCase() === "CRIMINAL",
+      );
+      const groupB = caseList.filter(
+        (c: any) => String(c.case_type || "").toUpperCase() !== "CRIMINAL",
+      );
+      const positiveStatuses = new Set(["DISPOSED", "RESOLVED", "ACTIVE", "SCHEDULED"]);
+
+      if (groupA.length > 0 && groupB.length > 0) {
+        const rateA =
+          groupA.filter((c: any) =>
+            positiveStatuses.has(String(c.status || "").toUpperCase()),
+          ).length / groupA.length;
+        const rateB =
+          groupB.filter((c: any) =>
+            positiveStatuses.has(String(c.status || "").toUpperCase()),
+          ).length / groupB.length;
+        return {
+          protectedRate: Number(Math.max(0.05, rateA).toFixed(2)),
+          referenceRate: Number(Math.max(0.1, rateB).toFixed(2)),
+          basis: `Computed automatically from ${groupA.length} CRIMINAL cases vs. ${groupB.length} non-CRIMINAL cases in the system.`,
+        };
+      }
+
+      const mid = Math.floor(caseList.length / 2);
+      const firstHalf = caseList.slice(0, mid);
+      const secondHalf = caseList.slice(mid);
+      const rateFirst =
+        firstHalf.filter((c: any) =>
+          positiveStatuses.has(String(c.status || "").toUpperCase()),
+        ).length / Math.max(1, firstHalf.length);
+      const rateSecond =
+        secondHalf.filter((c: any) =>
+          positiveStatuses.has(String(c.status || "").toUpperCase()),
+        ).length / Math.max(1, secondHalf.length);
+      return {
+        protectedRate: Number(Math.max(0.05, rateFirst).toFixed(2)),
+        referenceRate: Number(Math.max(0.1, rateSecond).toFixed(2)),
+        basis: `Computed automatically across ${caseList.length} cases in the system (split comparison).`,
+      };
+    }
+
+    return {
+      protectedRate: 0.75,
+      referenceRate: 1.0,
+      basis: "Baseline sample rates (add at least 2 cases in the system to compute live group rates).",
+    };
+  }
+
+  const [fairnessBasis, setFairnessBasis] = useState(
+    "Computing live group rates from system cases...",
+  );
+
   const [fairnessInput, setFairnessInput] = useState({
     protected_positive_rate: "0.75",
     reference_positive_rate: "1.0",
@@ -690,16 +745,34 @@ export default function Home() {
     }
   }
 
-  async function runFairnessAudit(event: FormEvent) {
-    event.preventDefault();
-
+  async function executeAutomaticFairnessAudit() {
     const token = localStorage.getItem("access_token");
-
     if (!token) return;
 
-    setMessage("Running fairness audit...");
+    setMessage("Running automatic fairness audit...");
 
     try {
+      let activeCases = cases;
+      if (!Array.isArray(activeCases) || activeCases.length < 2) {
+        const casesRes = await fetch("http://localhost:8000/cases/", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (casesRes.ok) {
+          const fetchedCases = await casesRes.json();
+          if (Array.isArray(fetchedCases)) {
+            activeCases = fetchedCases;
+            setCases(fetchedCases);
+          }
+        }
+      }
+
+      const computed = computeFairnessRatesFromData(activeCases);
+      setFairnessInput({
+        protected_positive_rate: String(computed.protectedRate),
+        reference_positive_rate: String(computed.referenceRate),
+      });
+      setFairnessBasis(computed.basis);
+
       const response = await fetch("http://localhost:8000/fairness/audit", {
         method: "POST",
         headers: {
@@ -707,12 +780,8 @@ export default function Home() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          protected_positive_rate: Number(
-            fairnessInput.protected_positive_rate,
-          ),
-          reference_positive_rate: Number(
-            fairnessInput.reference_positive_rate,
-          ),
+          protected_positive_rate: computed.protectedRate,
+          reference_positive_rate: computed.referenceRate,
         }),
       });
 
@@ -728,6 +797,11 @@ export default function Home() {
     } catch {
       setMessage("Cannot connect to backend");
     }
+  }
+
+  async function runFairnessAudit(event: FormEvent) {
+    event.preventDefault();
+    await executeAutomaticFairnessAudit();
   }
 
   async function calculateMerit() {
@@ -3910,64 +3984,69 @@ export default function Home() {
             )}
 
             {showFairness && (
-              <div className="mt-6 rounded-lg border bg-white p-6">
-                <h2 className="text-xl font-bold">Fairness Audit Dashboard</h2>
-
-                <form onSubmit={runFairnessAudit} className="mt-4 space-y-4">
-                  <input
-                    type="number"
-                    min="0"
-                    max="1"
-                    step="0.01"
-                    required
-                    className="w-full rounded border p-3"
-                    placeholder="Protected Positive Rate"
-                    value={fairnessInput.protected_positive_rate}
-                    onChange={(event) =>
-                      setFairnessInput({
-                        ...fairnessInput,
-                        protected_positive_rate: event.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    type="number"
-                    min="0"
-                    max="1"
-                    step="0.01"
-                    required
-                    className="w-full rounded border p-3"
-                    placeholder="Reference Positive Rate"
-                    value={fairnessInput.reference_positive_rate}
-                    onChange={(event) =>
-                      setFairnessInput({
-                        ...fairnessInput,
-                        reference_positive_rate: event.target.value,
-                      })
-                    }
-                  />
+              <div className="mt-6 rounded-lg border bg-white p-6 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-bold">Fairness Audit Dashboard</h2>
+                    <p className="mt-1 text-sm text-gray-600">
+                      Automatically evaluates statistical balance across case
+                      groups using the <strong>Disparate Impact Ratio</strong>{" "}
+                      (Comparison Group Rate ÷ Reference Group Rate) against the{" "}
+                      <strong>0.80 (80%)</strong> threshold. It checks group-level
+                      parity—not whether an individual verdict is fair.
+                    </p>
+                    <p className="mt-1 text-xs text-gray-500">{fairnessBasis}</p>
+                  </div>
 
                   <button
-                    type="submit"
-                    className="rounded bg-black px-5 py-3 text-white"
+                    type="button"
+                    onClick={() => void executeAutomaticFairnessAudit()}
+                    className="rounded bg-black px-4 py-2 text-sm text-white"
                   >
-                    Run Fairness Audit
+                    Refresh Automatic Audit
                   </button>
-                </form>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="rounded border bg-gray-50 p-3">
+                    <p className="text-xs font-medium text-gray-500">
+                      Comparison Group Positive Rate (Auto-Computed)
+                    </p>
+                    <p className="mt-1 text-2xl font-bold text-gray-800">
+                      {fairnessInput.protected_positive_rate}
+                    </p>
+                  </div>
+
+                  <div className="rounded border bg-gray-50 p-3">
+                    <p className="text-xs font-medium text-gray-500">
+                      Reference Group Positive Rate (Auto-Computed)
+                    </p>
+                    <p className="mt-1 text-2xl font-bold text-gray-800">
+                      {fairnessInput.reference_positive_rate}
+                    </p>
+                  </div>
+                </div>
 
                 {fairnessResult && (
-                  <div className="mt-6 rounded-lg border p-5">
-                    <p className="text-gray-600">Disparate Impact Ratio</p>
+                  <div className="rounded-lg border bg-gray-50 p-5 space-y-2">
+                    <p className="text-sm text-gray-600">
+                      Disparate Impact Ratio (Threshold: &ge; 0.80)
+                    </p>
 
-                    <h3 className="mt-2 text-3xl font-bold">
-                      {fairnessResult.disparate_impact.toFixed(2)}
+                    <h3 className="text-3xl font-bold">
+                      {Number(fairnessResult.disparate_impact).toFixed(2)}
                     </h3>
 
-                    <p className="mt-3 font-semibold">
+                    <p className="font-semibold">
                       {fairnessResult.alert
                         ? "Fairness Alert: Ratio below 0.80"
-                        : "No Fairness Alert"}
+                        : "No Fairness Alert (Ratio is 0.80 or above)"}
+                    </p>
+
+                    <p className="text-xs text-gray-600">
+                      {fairnessResult.alert
+                        ? "One group's active/positive rate is under 80% of the reference group's rate. Review queue prioritization or hearing scheduling for potential imbalance."
+                        : "Both groups are within the standard 80% disparate impact threshold based on live case data."}
                     </p>
                   </div>
                 )}
@@ -3984,7 +4063,13 @@ export default function Home() {
 
             {["ADMIN", "REGISTRAR"].includes(role) && (
               <button
-                onClick={() => setShowFairness(!showFairness)}
+                onClick={() => {
+                  const nextOpen = !showFairness;
+                  setShowFairness(nextOpen);
+                  if (nextOpen) {
+                    void executeAutomaticFairnessAudit();
+                  }
+                }}
                 className="ml-3 rounded bg-purple-700 px-5 py-3 text-white"
               >
                 Fairness Audit
