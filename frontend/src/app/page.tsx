@@ -123,6 +123,16 @@ export default function Home() {
   );
 
   const [meritResult, setMeritResult] = useState<any | null>(null);
+  const [showMeritBreakdown, setShowMeritBreakdown] = useState(false);
+  const [showPrioritizationBreakdown, setShowPrioritizationBreakdown] = useState(false);
+  const [editingMeritFactors, setEditingMeritFactors] = useState(false);
+  const [editedMeritFactors, setEditedMeritFactors] = useState({
+    legal_relevance: "0.00",
+    factual_clarity: "0.00",
+    urgency: "0.00",
+    public_interest: "0.00",
+    procedural_completeness: "0.00",
+  });
 
   const [fairnessResult, setFairnessResult] = useState<any | null>(null);
 
@@ -663,7 +673,72 @@ export default function Home() {
       }
 
       setMeritResult(data);
+      setEditedMeritFactors({
+        legal_relevance: Number(data.legal_relevance ?? 0).toFixed(4),
+        factual_clarity: Number(data.factual_clarity ?? 0).toFixed(4),
+        urgency: Number(data.urgency ?? 0).toFixed(4),
+        public_interest: Number(data.public_interest ?? 0).toFixed(4),
+        procedural_completeness: Number(
+          data.procedural_completeness ?? 0,
+        ).toFixed(4),
+      });
+      setEditingMeritFactors(false);
       setMessage("Case-level merit score calculated successfully");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  function startEditingMeritFactors() {
+    if (!meritResult) return;
+    setEditedMeritFactors({
+      legal_relevance: String(meritResult.legal_relevance ?? 0),
+      factual_clarity: String(meritResult.factual_clarity ?? 0),
+      urgency: String(meritResult.urgency ?? 0),
+      public_interest: String(meritResult.public_interest ?? 0),
+      procedural_completeness: String(
+        meritResult.procedural_completeness ?? 0,
+      ),
+    });
+    setEditingMeritFactors(true);
+  }
+
+  async function saveEditedMeritFactors(event: FormEvent) {
+    event.preventDefault();
+    const token = localStorage.getItem("access_token");
+    if (!token || !selectedCase) return;
+
+    setMessage("Saving updated merit factors...");
+    try {
+      const response = await fetch(
+        `http://localhost:8000/merit/cases/${selectedCase.id}/score`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            legal_relevance: Number(editedMeritFactors.legal_relevance),
+            factual_clarity: Number(editedMeritFactors.factual_clarity),
+            urgency: Number(editedMeritFactors.urgency),
+            public_interest: Number(editedMeritFactors.public_interest),
+            procedural_completeness: Number(
+              editedMeritFactors.procedural_completeness,
+            ),
+          }),
+        },
+      );
+
+      const data = await response.json();
+      if (!response.ok) {
+        setMessage(data.detail || "Failed to update merit factors");
+        return;
+      }
+
+      setMeritResult(data);
+      setEditingMeritFactors(false);
+      setMessage("Merit factors updated and score recalculated");
     } catch {
       setMessage("Cannot connect to backend");
     }
@@ -2204,14 +2279,36 @@ export default function Home() {
             )}
             {meritResult && (
               <div className="mt-6 rounded-lg border border-green-200 bg-white p-6">
-                <h2 className="text-xl font-bold">
-                  Case-Level Merit Assessment
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xl font-bold">
+                    Case-Level Merit Assessment
+                  </h2>
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowMeritBreakdown((prev) => !prev)}
+                      className="rounded border px-3 py-1 text-sm font-medium"
+                    >
+                      {showMeritBreakdown ? "Hide Calculation" : "How Calculated"}
+                    </button>
+
+                    {role && ["ADMIN", "JUDGE", "REGISTRAR"].includes(role) && (
+                      <button
+                        type="button"
+                        onClick={startEditingMeritFactors}
+                        className="rounded border border-green-700 px-3 py-1 text-sm font-medium text-green-800"
+                      >
+                        Edit Factors
+                      </button>
+                    )}
+                  </div>
+                </div>
 
                 <p className="mt-3 text-sm text-gray-600">Merit Score</p>
 
                 <h3 className="text-3xl font-bold">
-                  {meritResult.merit_score.toFixed(3)}
+                  {Number(meritResult.merit_score).toFixed(3)}
                 </h3>
 
                 <p className="mt-3">
@@ -2241,6 +2338,100 @@ export default function Home() {
                   </p>
                 </div>
 
+                {showMeritBreakdown && (
+                  <div className="mt-4 rounded border bg-gray-50 p-3 text-xs text-gray-700 space-y-1">
+                    <p className="font-semibold">
+                      How Case-Level Merit Factors Are Derived (0.00 to 1.00):
+                    </p>
+                    <p>
+                      • <strong>Legal Relevance (weight 0.30):</strong>{" "}
+                      case_type, category, and attached documents (count / 3).
+                    </p>
+                    <p>
+                      • <strong>Factual Clarity (weight 0.20):</strong> case
+                      description, attached documents, and completed text
+                      extraction (count / 3).
+                    </p>
+                    <p>
+                      • <strong>Urgency (weight 0.20):</strong> pre-merit
+                      urgency from case age, hearing delay, hearing count, and
+                      predicted remaining days.
+                    </p>
+                    <p>
+                      • <strong>Public Interest (weight 0.15):</strong>{" "}
+                      CRIMINAL case type and/or public-interest category
+                      (matched / 2).
+                    </p>
+                    <p>
+                      • <strong>Procedural Completeness (weight 0.15):</strong>{" "}
+                      case_number, case_type, category, description,
+                      filing_date, and attached documents (count / 6).
+                    </p>
+                    <p className="pt-1 font-medium">
+                      Formula: M = 0.30(L) + 0.20(F) + 0.20(U) + 0.15(P) +
+                      0.15(C)
+                    </p>
+                  </div>
+                )}
+
+                {editingMeritFactors &&
+                  role &&
+                  ["ADMIN", "JUDGE", "REGISTRAR"].includes(role) && (
+                    <form
+                      onSubmit={saveEditedMeritFactors}
+                      className="mt-4 space-y-3 rounded border bg-gray-50 p-4"
+                    >
+                      <p className="text-sm font-semibold">
+                        Override Merit Factors (Authorized: Admin / Judge /
+                        Registrar)
+                      </p>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {Object.entries(editedMeritFactors).map(
+                          ([key, val]) => (
+                            <div key={key}>
+                              <label className="mb-1 block text-xs font-medium">
+                                {key
+                                  .replaceAll("_", " ")
+                                  .replace(/\b\w/g, (c) => c.toUpperCase())}{" "}
+                                (0–1)
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                max="1"
+                                step="0.01"
+                                required
+                                className="w-full rounded border bg-white p-2 text-sm"
+                                value={val}
+                                onChange={(e) =>
+                                  setEditedMeritFactors({
+                                    ...editedMeritFactors,
+                                    [key]: e.target.value,
+                                  })
+                                }
+                              />
+                            </div>
+                          ),
+                        )}
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="submit"
+                          className="rounded bg-green-700 px-4 py-2 text-sm text-white"
+                        >
+                          Save & Recalculate
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingMeritFactors(false)}
+                          className="rounded bg-gray-500 px-4 py-2 text-sm text-white"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
                 <p className="mt-3 text-xs text-gray-500">
                   Derived deterministically from case record, documents,
                   hearings, and timeline data. Record ID: {meritResult.id}
@@ -2250,11 +2441,25 @@ export default function Home() {
 
             {prioritizationResult && (
               <div className="mt-6 rounded-lg border-2 border-orange-200 bg-orange-50/30 p-6">
-                <h2 className="text-xl font-bold">
-                  {petitions.length > 0
-                    ? "Petition Prioritization"
-                    : "Case Prioritization"}
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xl font-bold">
+                    {petitions.length > 0
+                      ? "Petition Prioritization"
+                      : "Case Prioritization"}
+                  </h2>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setShowPrioritizationBreakdown((prev) => !prev)
+                    }
+                    className="rounded border px-3 py-1 text-sm font-medium bg-white"
+                  >
+                    {showPrioritizationBreakdown
+                      ? "Hide Calculation"
+                      : "How Calculated"}
+                  </button>
+                </div>
 
                 <div className="mt-4 space-y-3">
                   <p>
@@ -2284,6 +2489,31 @@ export default function Home() {
                   <p className="break-all text-sm text-gray-500">
                     Case ID: {prioritizationResult.case_id}
                   </p>
+
+                  {showPrioritizationBreakdown && (
+                    <div className="mt-3 rounded border bg-white p-3 text-xs text-gray-700 space-y-1">
+                      <p className="font-semibold">
+                        How Prioritization & Priority Are Computed:
+                      </p>
+                      <p>
+                        • <strong>Merit Score (M):</strong>{" "}
+                        0.30(L) + 0.20(F) + 0.20(U) + 0.15(P) + 0.15(C)
+                        (petition evidence when a petition exists, otherwise case
+                        record & documents).
+                      </p>
+                      <p>
+                        • <strong>Urgency Score (U):</strong> weighted across
+                        merit score (0.25), normalized case age (0.20), hearing
+                        delay (0.25), hearing frequency (0.10), and predicted
+                        remaining duration (0.20).
+                      </p>
+                      <p>
+                        • <strong>Final Priority:</strong> CRITICAL urgency →
+                        CRITICAL; HIGH urgency or HIGH merit (&ge;0.75) → HIGH;
+                        MODERATE urgency → MODERATE; otherwise → LOW.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
