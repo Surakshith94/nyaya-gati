@@ -83,6 +83,12 @@ export default function Home() {
 
   const [showCreatePetition, setShowCreatePetition] = useState(false);
 
+  function generatePetitionNumber() {
+    const year = new Date().getFullYear();
+    const suffix = Math.floor(100000 + Math.random() * 900000);
+    return `PET-${year}-${suffix}`;
+  }
+
   const [newPetition, setNewPetition] = useState({
     petition_number: "",
     petition_type: "",
@@ -98,6 +104,14 @@ export default function Home() {
     public_safety_impact: false,
     public_resource_environment_impact: false,
   });
+
+  useEffect(() => {
+    setNewPetition((prev) =>
+      prev.petition_number
+        ? prev
+        : { ...prev, petition_number: generatePetitionNumber() },
+    );
+  }, []);
 
   const [petitions, setPetitions] = useState<any[]>([]);
   const [caseDocuments, setCaseDocuments] = useState<any[]>([]);
@@ -1035,7 +1049,7 @@ export default function Home() {
       setPrioritizationResult(data.prioritization);
 
       setNewPetition({
-        petition_number: "",
+        petition_number: generatePetitionNumber(),
         petition_type: "",
         title: "",
         description: "",
@@ -2011,177 +2025,308 @@ export default function Home() {
             {showCreatePetition && selectedCase && (
               <div className="mt-6 rounded-lg border bg-gray-50 p-6">
                 <h2 className="text-xl font-bold">Create Petition</h2>
+                <p className="mt-1 text-sm text-gray-600">
+                  File a petition under{" "}
+                  <strong>{selectedCase.case_number}</strong>. Choose the
+                  petition type and fill in clear details using the examples
+                  below each field.
+                </p>
 
                 <form onSubmit={createPetition} className="mt-4 space-y-4">
-                  <input
-                    className="w-full rounded border p-3"
-                    placeholder="Petition Number"
-                    value={newPetition.petition_number}
-                    onChange={(event) =>
-                      setNewPetition({
-                        ...newPetition,
-                        petition_number: event.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    className="w-full rounded border p-3"
-                    placeholder="Petition Type"
-                    value={newPetition.petition_type}
-                    onChange={(event) =>
-                      setNewPetition({
-                        ...newPetition,
-                        petition_type: event.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    className="w-full rounded border p-3"
-                    placeholder="Petition Title"
-                    value={newPetition.title}
-                    onChange={(event) =>
-                      setNewPetition({
-                        ...newPetition,
-                        title: event.target.value,
-                      })
-                    }
-                  />
-
-                  <textarea
-                    className="w-full rounded border p-3"
-                    placeholder="Petition Description"
-                    value={newPetition.description}
-                    onChange={(event) =>
-                      setNewPetition({
-                        ...newPetition,
-                        description: event.target.value,
-                      })
-                    }
-                  />
-
-                  <textarea
-                    className="w-full rounded border p-3"
-                    placeholder="Legal Provisions"
-                    value={newPetition.legal_provisions}
-                    onChange={(event) =>
-                      setNewPetition({
-                        ...newPetition,
-                        legal_provisions: event.target.value,
-                      })
-                    }
-                  />
-
-                  <textarea
-                    className="w-full rounded border p-3"
-                    placeholder="Legal Grounds"
-                    value={newPetition.legal_grounds}
-                    onChange={(event) =>
-                      setNewPetition({
-                        ...newPetition,
-                        legal_grounds: event.target.value,
-                      })
-                    }
-                  />
-
-                  <textarea
-                    className="w-full rounded border p-3"
-                    placeholder="Legal Precedents"
-                    value={newPetition.legal_precedents}
-                    onChange={(event) =>
-                      setNewPetition({
-                        ...newPetition,
-                        legal_precedents: event.target.value,
-                      })
-                    }
-                  />
-
-                  <textarea
-                    className="w-full rounded border p-3"
-                    placeholder="Factual Statement"
-                    value={newPetition.factual_statement}
-                    onChange={(event) =>
-                      setNewPetition({
-                        ...newPetition,
-                        factual_statement: event.target.value,
-                      })
-                    }
-                  />
-
-                  <textarea
-                    className="w-full rounded border p-3"
-                    placeholder="Supporting Documents"
-                    value={newPetition.supporting_documents}
-                    onChange={(event) =>
-                      setNewPetition({
-                        ...newPetition,
-                        supporting_documents: event.target.value,
-                      })
-                    }
-                  />
-
-                  <input
-                    type="number"
-                    min="0"
-                    className="w-full rounded border p-3"
-                    placeholder="Affected People Count"
-                    value={newPetition.affected_people_count}
-                    onChange={(event) =>
-                      setNewPetition({
-                        ...newPetition,
-                        affected_people_count: event.target.value,
-                      })
-                    }
-                  />
-
-                  <label className="flex items-center gap-2">
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Petition Number
+                    </label>
                     <input
-                      type="checkbox"
-                      checked={newPetition.public_service_impact}
+                      readOnly
+                      className="mt-2 w-full rounded border bg-gray-100 p-3 text-sm text-gray-700"
+                      value={newPetition.petition_number}
+                    />
+                  </div>
+
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Petition Type
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Select the nature of relief or proceeding sought (e.g.,
+                      Writ, Bail, Interim Application, Appeal).
+                    </p>
+                    <select
+                      required
+                      className="mt-2 w-full rounded border p-3 text-sm"
+                      value={newPetition.petition_type}
                       onChange={(event) =>
                         setNewPetition({
                           ...newPetition,
-                          public_service_impact: event.target.checked,
+                          petition_type: event.target.value,
                         })
                       }
-                    />
-                    Public Service Impact
-                  </label>
+                    >
+                      <option value="">Select Petition Type</option>
+                      <option value="WRIT">Writ Petition</option>
+                      <option value="BAIL">Bail Application / Petition</option>
+                      <option value="INTERIM_APPLICATION">
+                        Interim Application / Stay
+                      </option>
+                      <option value="CIVIL_MISC">
+                        Civil Miscellaneous Petition
+                      </option>
+                      <option value="CRIMINAL_MISC">
+                        Criminal Miscellaneous Petition
+                      </option>
+                      <option value="PUBLIC_INTEREST_LITIGATION">
+                        Public Interest Litigation (PIL)
+                      </option>
+                      <option value="REVIEW_REVISION">
+                        Review / Revision Petition
+                      </option>
+                      <option value="APPEAL">Appeal Petition</option>
+                    </select>
+                  </div>
 
-                  <label className="flex items-center gap-2">
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Petition Title
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Short, clear headline of what this petition requests.
+                      Example: &ldquo;Application for Urgent Interim Stay on
+                      Property Eviction&rdquo;.
+                    </p>
                     <input
-                      type="checkbox"
-                      checked={newPetition.public_safety_impact}
+                      required
+                      className="mt-2 w-full rounded border p-3 text-sm"
+                      placeholder="e.g., Application for Interim Relief / Stay"
+                      value={newPetition.title}
                       onChange={(event) =>
                         setNewPetition({
                           ...newPetition,
-                          public_safety_impact: event.target.checked,
+                          title: event.target.value,
                         })
                       }
                     />
-                    Public Safety Impact
-                  </label>
+                  </div>
 
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={newPetition.public_resource_environment_impact}
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Petition Description
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Summarize the relief prayed for and why the court is being
+                      approached right now.
+                    </p>
+                    <textarea
+                      className="mt-2 w-full rounded border p-3 text-sm"
+                      placeholder="e.g., Seeking temporary protection until main arguments are heard..."
+                      value={newPetition.description}
                       onChange={(event) =>
                         setNewPetition({
                           ...newPetition,
-                          public_resource_environment_impact:
-                            event.target.checked,
+                          description: event.target.value,
                         })
                       }
                     />
-                    Public Resource / Environment Impact
-                  </label>
+                  </div>
 
-                  <div className="flex gap-3">
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Legal Provisions
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Mention relevant statutes, sections, or articles. Example:
+                      &ldquo;Article 226 of the Constitution; Section 482
+                      CrPC / BNSS&rdquo;.
+                    </p>
+                    <textarea
+                      className="mt-2 w-full rounded border p-3 text-sm"
+                      placeholder="e.g., Article 226; Order 39 Rules 1 & 2 CPC"
+                      value={newPetition.legal_provisions}
+                      onChange={(event) =>
+                        setNewPetition({
+                          ...newPetition,
+                          legal_provisions: event.target.value,
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Legal Grounds
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      State the legal arguments/reasons why the petitioner is
+                      entitled to relief (e.g., violation of natural justice,
+                      jurisdictional error).
+                    </p>
+                    <textarea
+                      className="mt-2 w-full rounded border p-3 text-sm"
+                      placeholder="e.g., Order passed without hearing affected party; prima facie case and balance of convenience in favor of petitioner"
+                      value={newPetition.legal_grounds}
+                      onChange={(event) =>
+                        setNewPetition({
+                          ...newPetition,
+                          legal_grounds: event.target.value,
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Legal Precedents
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Optional: list supporting judgments or case citations if
+                      applicable. Example: &ldquo;Maneka Gandhi v. Union of
+                      India (1978)&rdquo;.
+                    </p>
+                    <textarea
+                      className="mt-2 w-full rounded border p-3 text-sm"
+                      placeholder="e.g., Relevant Supreme Court or High Court citations (optional)"
+                      value={newPetition.legal_precedents}
+                      onChange={(event) =>
+                        setNewPetition({
+                          ...newPetition,
+                          legal_precedents: event.target.value,
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Factual Statement
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Chronological facts of what happened, including key dates,
+                      notices, or actions taken.
+                    </p>
+                    <textarea
+                      className="mt-2 w-full rounded border p-3 text-sm"
+                      placeholder="e.g., On 12 Jan 2026, notice was issued; on 20 Feb 2026..."
+                      value={newPetition.factual_statement}
+                      onChange={(event) =>
+                        setNewPetition({
+                          ...newPetition,
+                          factual_statement: event.target.value,
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Supporting Documents
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      List annexures, receipts, agreements, or orders attached.
+                      Example: &ldquo;Sale deed copy, notice dated 12/01/2026,
+                      affidavit&rdquo;.
+                    </p>
+                    <textarea
+                      className="mt-2 w-full rounded border p-3 text-sm"
+                      placeholder="e.g., Annexure A: Impugned order; Annexure B: Payment receipt"
+                      value={newPetition.supporting_documents}
+                      onChange={(event) =>
+                        setNewPetition({
+                          ...newPetition,
+                          supporting_documents: event.target.value,
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Affected People Count
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Approximate number of individuals directly impacted (enter
+                      0 or leave blank if single-party/unknown).
+                    </p>
+                    <input
+                      type="number"
+                      min="0"
+                      className="mt-2 w-full rounded border p-3 text-sm"
+                      placeholder="e.g., 1"
+                      value={newPetition.affected_people_count}
+                      onChange={(event) =>
+                        setNewPetition({
+                          ...newPetition,
+                          affected_people_count: event.target.value,
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="rounded border bg-white p-3 space-y-2">
+                    <p className="text-sm font-medium">
+                      Public Impact Indicators
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      Check any broader public impact that applies to this
+                      petition:
+                    </p>
+
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={newPetition.public_service_impact}
+                        onChange={(event) =>
+                          setNewPetition({
+                            ...newPetition,
+                            public_service_impact: event.target.checked,
+                          })
+                        }
+                      />
+                      <span>
+                        Public Service Impact (affects essential public/utility
+                        services)
+                      </span>
+                    </label>
+
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={newPetition.public_safety_impact}
+                        onChange={(event) =>
+                          setNewPetition({
+                            ...newPetition,
+                            public_safety_impact: event.target.checked,
+                          })
+                        }
+                      />
+                      <span>
+                        Public Safety Impact (involves physical safety, order,
+                        or emergency risk)
+                      </span>
+                    </label>
+
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={newPetition.public_resource_environment_impact}
+                        onChange={(event) =>
+                          setNewPetition({
+                            ...newPetition,
+                            public_resource_environment_impact:
+                              event.target.checked,
+                          })
+                        }
+                      />
+                      <span>
+                        Public Resource / Environment Impact (affects land,
+                        water, forests, or environment)
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="flex gap-3 pt-2">
                     <button
                       type="submit"
-                      className="rounded bg-black px-5 py-3 text-white"
+                      className="rounded bg-blue-600 px-5 py-2 text-white"
                     >
                       Save Petition
                     </button>
@@ -2189,7 +2334,7 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setShowCreatePetition(false)}
-                      className="rounded bg-gray-500 px-5 py-3 text-white"
+                      className="rounded border bg-white px-5 py-2"
                     >
                       Cancel
                     </button>
@@ -2200,7 +2345,15 @@ export default function Home() {
             {/* Case History */}
             {caseHistory && (
               <div className="mt-6 rounded-lg border bg-white p-6">
-                <h2 className="text-xl font-bold">Case History</h2>
+                  <h2 className="text-xl font-bold">
+                    Case History (Chronological Hearings &amp; Progression)
+                  </h2>
+                  <p className="mt-1 text-sm text-gray-600">
+                    Chronological record of hearings and outcomes for{" "}
+                    <strong>{caseHistory.case_number}</strong> —{" "}
+                    {caseHistory.case_title} ({caseHistory.case_type}). Total
+                    hearings: <strong>{caseHistory.hearings?.length || 0}</strong>.
+                  </p>
 
                 <div className="mt-4 space-y-4">
                   {!caseHistory.hearings ||
