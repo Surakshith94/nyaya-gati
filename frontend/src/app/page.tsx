@@ -100,6 +100,7 @@ export default function Home() {
   });
 
   const [petitions, setPetitions] = useState<any[]>([]);
+  const [caseDocuments, setCaseDocuments] = useState<any[]>([]);
 
   const [selectedPetition, setSelectedPetition] = useState<any | null>(null);
 
@@ -137,6 +138,72 @@ export default function Home() {
   const [fairnessResult, setFairnessResult] = useState<any | null>(null);
 
   const [showExplanationForm, setShowExplanationForm] = useState(false);
+
+  function openExplanationForCase() {
+    const filingDate = selectedCase?.filing_date
+      ? new Date(selectedCase.filing_date)
+      : null;
+    const computedAgeDays =
+      filingDate && !Number.isNaN(filingDate.getTime())
+        ? Math.max(
+            0,
+            Math.floor((Date.now() - filingDate.getTime()) / (1000 * 60 * 60 * 24)),
+          )
+        : 0;
+
+    const hearingsList: any[] = Array.isArray(caseHistory?.hearings)
+      ? caseHistory.hearings
+      : [];
+    const computedHearingCount = hearingsList.length;
+
+    let computedDaysSinceHearing = computedAgeDays;
+    if (hearingsList.length > 0) {
+      const latestMs = Math.max(
+        ...hearingsList
+          .map((h: any) => new Date(h.hearing_date).getTime())
+          .filter((ms: number) => !Number.isNaN(ms)),
+      );
+      if (Number.isFinite(latestMs)) {
+        computedDaysSinceHearing = Math.max(
+          0,
+          Math.floor((Date.now() - latestMs) / (1000 * 60 * 60 * 24)),
+        );
+      }
+    }
+
+    const latestTimeline =
+      Array.isArray(timelineHistory) && timelineHistory.length > 0
+        ? timelineHistory[0]
+        : timelineResult;
+    const computedRemainingDays = Number(
+      latestTimeline?.predicted_remaining_duration_days ?? 0,
+    );
+
+    setExplanationInput({
+      legal_relevance: String(
+        meritResult?.legal_relevance ??
+          (selectedCase?.case_type && selectedCase?.category ? "0.67" : "0.33"),
+      ),
+      factual_clarity: String(
+        meritResult?.factual_clarity ??
+          (selectedCase?.description ? "0.33" : "0.00"),
+      ),
+      urgency: String(meritResult?.urgency ?? "0.20"),
+      public_interest: String(
+        meritResult?.public_interest ??
+          (selectedCase?.case_type === "CRIMINAL" ? "0.50" : "0.00"),
+      ),
+      procedural_completeness: String(
+        meritResult?.procedural_completeness ??
+          (selectedCase?.description && selectedCase?.filing_date ? "0.83" : "0.50"),
+      ),
+      case_age_days: String(computedAgeDays),
+      days_since_last_hearing: String(computedDaysSinceHearing),
+      hearing_count: String(computedHearingCount),
+      predicted_remaining_days: String(computedRemainingDays),
+    });
+    setShowExplanationForm(true);
+  }
 
   const [showTimelineForm, setShowTimelineForm] = useState(false);
 
@@ -554,6 +621,7 @@ export default function Home() {
     setMessage("Loading case details...");
     setCaseHistory(null);
     setPetitions([]);
+    setCaseDocuments([]);
     setSelectedPetition(null);
     setMeritResult(null);
     setPrioritizationResult(null);
@@ -579,6 +647,7 @@ export default function Home() {
         loadEarlyWarning(data.id),
         loadVulnerability(data.id),
         loadPetitions(data.id),
+        loadCaseDocuments(data.id),
       ]);
 
       try {
@@ -1016,6 +1085,29 @@ export default function Home() {
     }
   }
 
+
+  async function loadCaseDocuments(caseId: string) {
+    const token = localStorage.getItem("access_token");
+    if (!token) return;
+    try {
+      const response = await fetch(
+        `http://localhost:8000/documents/case/${caseId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      if (response.ok) {
+        const data = await response.json();
+        setCaseDocuments(Array.isArray(data) ? data : []);
+      } else {
+        setCaseDocuments([]);
+      }
+    } catch {
+      setCaseDocuments([]);
+    }
+  }
   async function loadPetitionDetails(petitionId: string) {
     const token = localStorage.getItem("access_token");
 
@@ -1907,7 +1999,8 @@ export default function Home() {
 
                 {["ADMIN", "JUDGE", "REGISTRAR"].includes(role) && (
                   <button
-                    onClick={() => setShowExplanationForm(true)}
+                    type="button"
+                    onClick={openExplanationForCase}
                     className="ml-3 rounded bg-purple-600 px-5 py-3 text-white"
                   >
                     Explain Case
@@ -2206,9 +2299,9 @@ export default function Home() {
                     }
                   />
 
-                  <input
+                  <select
+                    required
                     className="w-full rounded border p-3"
-                    placeholder="Hearing Type"
                     value={newHearing.hearing_type}
                     onChange={(event) =>
                       setNewHearing({
@@ -2216,7 +2309,15 @@ export default function Home() {
                         hearing_type: event.target.value,
                       })
                     }
-                  />
+                  >
+                    <option value="">Select Hearing Type</option>
+                    <option value="FIRST_HEARING">First Hearing / Admission</option>
+                    <option value="ARGUMENTS">Arguments / Submissions</option>
+                    <option value="INTERIM_RELIEF">Interim Relief / Stay</option>
+                    <option value="EVIDENCE">Evidence / Examination</option>
+                    <option value="FINAL_HEARING">Final Hearing</option>
+                    <option value="ORDER_JUDGMENT">Order / Judgment</option>
+                  </select>
 
                   <select
                     className="w-full rounded border p-3"
@@ -2647,91 +2748,157 @@ export default function Home() {
             {showExplanationForm && (
               <form
                 onSubmit={calculateExplanation}
-                className="mt-4 rounded-lg border p-5"
+                className="mt-4 rounded-lg border bg-gray-50 p-5"
               >
-                <h3 className="mb-4 text-lg font-semibold">Explainable AI</h3>
+                <h3 className="text-lg font-semibold">
+                  Explainable AI — Case Factor Breakdown
+                </h3>
+                <p className="mt-1 text-sm text-gray-600">
+                  Values below are auto-filled from this case&apos;s records,
+                  hearings, and timeline so you can see how each input feeds the
+                  explanation (and adjust any number if you want to test a
+                  scenario).
+                </p>
 
-                {[
-                  ["legal_relevance", "Legal Relevance"],
-                  ["factual_clarity", "Factual Clarity"],
-                  ["urgency", "Urgency"],
-                  ["public_interest", "Public Interest"],
-                  ["procedural_completeness", "Procedural Completeness"],
-                ].map(([key, label]) => (
-                  <div key={key} className="mb-3">
-                    <label className="block text-sm font-medium">{label}</label>
+                <div className="mt-4 space-y-3">
+                  {[
+                    [
+                      "legal_relevance",
+                      "Legal Relevance (0.00 – 1.00)",
+                      "How strongly the case aligns with legal provisions, case type/category, or attached legal records. Higher means clearer legal grounding.",
+                    ],
+                    [
+                      "factual_clarity",
+                      "Factual Clarity (0.00 – 1.00)",
+                      "How clear and documented the underlying facts are based on case description, supporting documents, and extracted text.",
+                    ],
+                    [
+                      "urgency",
+                      "Urgency (0.00 – 1.00)",
+                      "Normalized time-sensitivity input (0 = low, 1 = high) reflecting case age, hearing delay, hearing frequency, and remaining duration.",
+                    ],
+                    [
+                      "public_interest",
+                      "Public Interest (0.00 – 1.00)",
+                      "Whether the case involves broader public impact (such as criminal/public-safety or public-interest matters).",
+                    ],
+                    [
+                      "procedural_completeness",
+                      "Procedural Completeness (0.00 – 1.00)",
+                      "How complete the core case file is (case number, type, category, description, filing date, and supporting documents).",
+                    ],
+                  ].map(([key, label, helpText]) => (
+                    <div key={key} className="rounded border bg-white p-3">
+                      <label className="block text-sm font-medium">{label}</label>
+                      <p className="mt-0.5 text-xs text-gray-500">{helpText}</p>
+                      <input
+                        type="number"
+                        min="0"
+                        max="1"
+                        step="0.01"
+                        value={
+                          explanationInput[key as keyof typeof explanationInput]
+                        }
+                        onChange={(e) =>
+                          setExplanationInput({
+                            ...explanationInput,
+                            [key]: e.target.value,
+                          })
+                        }
+                        className="mt-2 w-full rounded border px-3 py-2 text-sm"
+                      />
+                    </div>
+                  ))}
+                </div>
 
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Case Age (Days)
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Total days elapsed since the case was filed. Older pending
+                      cases carry higher delay weight.
+                    </p>
                     <input
                       type="number"
                       min="0"
-                      max="1"
-                      step="0.1"
-                      value={
-                        explanationInput[key as keyof typeof explanationInput]
-                      }
+                      value={explanationInput.case_age_days}
                       onChange={(e) =>
                         setExplanationInput({
                           ...explanationInput,
-                          [key]: e.target.value,
+                          case_age_days: e.target.value,
                         })
                       }
-                      className="mt-1 w-full rounded border px-3 py-2"
+                      className="mt-2 w-full rounded border px-3 py-2 text-sm"
                     />
                   </div>
-                ))}
 
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <input
-                    type="number"
-                    placeholder="Case age days"
-                    value={explanationInput.case_age_days}
-                    onChange={(e) =>
-                      setExplanationInput({
-                        ...explanationInput,
-                        case_age_days: e.target.value,
-                      })
-                    }
-                    className="rounded border px-3 py-2"
-                  />
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Days Since Last Hearing
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Number of days since the most recent hearing (or filing
+                      date if no hearings have occurred yet).
+                    </p>
+                    <input
+                      type="number"
+                      min="0"
+                      value={explanationInput.days_since_last_hearing}
+                      onChange={(e) =>
+                        setExplanationInput({
+                          ...explanationInput,
+                          days_since_last_hearing: e.target.value,
+                        })
+                      }
+                      className="mt-2 w-full rounded border px-3 py-2 text-sm"
+                    />
+                  </div>
 
-                  <input
-                    type="number"
-                    placeholder="Days since last hearing"
-                    value={explanationInput.days_since_last_hearing}
-                    onChange={(e) =>
-                      setExplanationInput({
-                        ...explanationInput,
-                        days_since_last_hearing: e.target.value,
-                      })
-                    }
-                    className="rounded border px-3 py-2"
-                  />
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Hearing Count
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Total number of hearings recorded so far for this case.
+                    </p>
+                    <input
+                      type="number"
+                      min="0"
+                      value={explanationInput.hearing_count}
+                      onChange={(e) =>
+                        setExplanationInput({
+                          ...explanationInput,
+                          hearing_count: e.target.value,
+                        })
+                      }
+                      className="mt-2 w-full rounded border px-3 py-2 text-sm"
+                    />
+                  </div>
 
-                  <input
-                    type="number"
-                    placeholder="Hearing count"
-                    value={explanationInput.hearing_count}
-                    onChange={(e) =>
-                      setExplanationInput({
-                        ...explanationInput,
-                        hearing_count: e.target.value,
-                      })
-                    }
-                    className="rounded border px-3 py-2"
-                  />
-
-                  <input
-                    type="number"
-                    placeholder="Predicted remaining days"
-                    value={explanationInput.predicted_remaining_days}
-                    onChange={(e) =>
-                      setExplanationInput({
-                        ...explanationInput,
-                        predicted_remaining_days: e.target.value,
-                      })
-                    }
-                    className="rounded border px-3 py-2"
-                  />
+                  <div className="rounded border bg-white p-3">
+                    <label className="block text-sm font-medium">
+                      Predicted Remaining Days
+                    </label>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Estimated days remaining until disposal from the timeline
+                      prediction model (0 if not yet predicted).
+                    </p>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={explanationInput.predicted_remaining_days}
+                      onChange={(e) =>
+                        setExplanationInput({
+                          ...explanationInput,
+                          predicted_remaining_days: e.target.value,
+                        })
+                      }
+                      className="mt-2 w-full rounded border px-3 py-2 text-sm"
+                    />
+                  </div>
                 </div>
 
                 <button
@@ -2744,75 +2911,236 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={() => setShowExplanationForm(false)}
-                  className="ml-3 rounded border px-5 py-2"
+                  className="ml-3 rounded border bg-white px-5 py-2"
                 >
                   Cancel
                 </button>
               </form>
             )}
             {explanationResult && (
-              <div className="mt-5 rounded-lg border p-5">
-                <h3 className="mb-4 text-xl font-semibold">
-                  Explainable AI Result
-                </h3>
-
-                <div className="grid grid-cols-3 gap-4">
-                  <div>
-                    <p className="text-sm text-gray-500">Merit Score</p>
-                    <p className="text-xl font-bold">
-                      {explanationResult.merit_score.toFixed(2)}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-sm text-gray-500">Urgency Score</p>
-                    <p className="text-xl font-bold">
-                      {explanationResult.urgency_score.toFixed(2)}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-sm text-gray-500">Final Priority</p>
-                    <p className="text-xl font-bold">
-                      {explanationResult.final_priority}
-                    </p>
-                  </div>
+              <div className="mt-5 rounded-lg border bg-white p-5 space-y-5">
+                <div>
+                  <h3 className="text-xl font-semibold">
+                    Complete Case &amp; Priority Explanation
+                  </h3>
+                  <p className="mt-1 text-sm text-gray-600">
+                    Combines the case background, recorded evidence/petitions,
+                    hearing progression, and score breakdown for{" "}
+                    <strong>{selectedCase?.case_number || "this case"}</strong>.
+                  </p>
                 </div>
 
-                <div className="mt-5">
-                  <h4 className="mb-3 font-semibold">
-                    Why was this priority assigned?
+                <div className="rounded-lg border bg-gray-50 p-4 space-y-2">
+                  <h4 className="font-semibold text-base">
+                    1. Case Story &amp; Background
+                  </h4>
+                  <p className="text-sm">
+                    <strong>Title:</strong> {selectedCase?.title || "N/A"}
+                  </p>
+                  <p className="text-sm">
+                    <strong>Type &amp; Category:</strong>{" "}
+                    {selectedCase?.case_type || "N/A"}
+                    {selectedCase?.category ? ` (${selectedCase.category})` : ""} —{" "}
+                    <strong>Status:</strong> {selectedCase?.status || "N/A"}
+                    {selectedCase?.filing_date
+                      ? ` — Filed: ${selectedCase.filing_date}`
+                      : ""}
+                  </p>
+                  <p className="text-sm text-gray-800 whitespace-pre-line">
+                    <strong>What Happened / Case Description:</strong>{" "}
+                    {selectedCase?.description &&
+                    selectedCase.description.trim()
+                      ? selectedCase.description
+                      : "No detailed case description recorded yet."}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border bg-gray-50 p-4 space-y-3">
+                  <h4 className="font-semibold text-base">
+                    2. Evidence, Documents &amp; Petitions on Record
                   </h4>
 
-                  <div className="space-y-3">
-                    {explanationResult.factors.map((factor: any) => (
-                      <div key={factor.feature} className="rounded border p-3">
-                        <p className="font-semibold">
-                          {factor.feature.replaceAll("_", " ")}
-                        </p>
-
-                        <p className="text-sm">
-                          Value: {factor.value.toFixed(2)}
-                        </p>
-
-                        <p className="text-sm">
-                          Contribution: {factor.contribution.toFixed(2)}
-                        </p>
-
-                        <p className="mt-1 text-sm text-gray-600">
-                          {factor.explanation}
-                        </p>
+                  <div>
+                    <p className="text-sm font-medium">
+                      Uploaded Case Documents ({caseDocuments.length})
+                    </p>
+                    {caseDocuments.length === 0 ? (
+                      <p className="text-sm text-gray-600">
+                        No case documents attached yet.
+                      </p>
+                    ) : (
+                      <div className="mt-2 space-y-2">
+                        {caseDocuments.map((doc: any) => (
+                          <div
+                            key={doc.id || doc.filename}
+                            className="rounded border bg-white p-3 text-sm"
+                          >
+                            <p className="font-medium">
+                              {doc.filename}{" "}
+                              <span className="text-xs font-normal text-gray-500">
+                                [{doc.document_type || "DOCUMENT"} • Extraction:{" "}
+                                {doc.extraction_status || "UNKNOWN"}]
+                              </span>
+                            </p>
+                            {doc.extracted_text &&
+                              doc.extracted_text.trim() && (
+                                <p className="mt-1 text-xs text-gray-700 whitespace-pre-line">
+                                  <strong>Extracted Content:</strong>{" "}
+                                  {doc.extracted_text.slice(0, 400)}
+                                  {doc.extracted_text.length > 400 ? "..." : ""}
+                                </p>
+                              )}
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="text-sm font-medium">
+                      Petitions Filed ({petitions.length})
+                    </p>
+                    {petitions.length === 0 ? (
+                      <p className="text-sm text-gray-600">
+                        No petitions filed on this case.
+                      </p>
+                    ) : (
+                      <div className="mt-2 space-y-2">
+                        {petitions.map((pet: any) => (
+                          <div
+                            key={pet.id || pet.petition_number}
+                            className="rounded border bg-white p-3 text-sm space-y-1"
+                          >
+                            <p className="font-medium">
+                              {pet.petition_number || "Petition"}:{" "}
+                              {pet.title || pet.petition_type || "Untitled"}
+                            </p>
+                            {(pet.factual_statement || pet.description) && (
+                              <p className="text-xs text-gray-700">
+                                <strong>Facts / Summary:</strong>{" "}
+                                {pet.factual_statement || pet.description}
+                              </p>
+                            )}
+                            {(pet.legal_provisions || pet.legal_grounds) && (
+                              <p className="text-xs text-gray-700">
+                                <strong>Legal Basis:</strong>{" "}
+                                {[pet.legal_provisions, pet.legal_grounds]
+                                  .filter(Boolean)
+                                  .join(" — ")}
+                              </p>
+                            )}
+                            {pet.supporting_documents && (
+                              <p className="text-xs text-gray-700">
+                                <strong>Supporting Evidence Listed:</strong>{" "}
+                                {pet.supporting_documents}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                <div className="mt-5 rounded bg-gray-100 p-3">
-                  <p className="font-medium">Summary</p>
-                  <p className="text-sm">{explanationResult.summary}</p>
+                <div className="rounded-lg border bg-gray-50 p-4 space-y-2">
+                  <h4 className="font-semibold text-base">
+                    3. Case Progression &amp; Hearings
+                  </h4>
+                  {!caseHistory?.hearings ||
+                  caseHistory.hearings.length === 0 ? (
+                    <p className="text-sm text-gray-600">
+                      No hearings recorded yet for this case.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {caseHistory.hearings.map((h: any, idx: number) => (
+                        <div
+                          key={h.hearing_id || idx}
+                          className="rounded border bg-white p-3 text-sm"
+                        >
+                          <p className="font-medium">
+                            Hearing #{idx + 1}: {h.hearing_type} ({h.status}) —{" "}
+                            {h.hearing_date}
+                          </p>
+                          <p className="text-xs text-gray-700 mt-0.5">
+                            <strong>Outcome:</strong>{" "}
+                            {h.outcome || "Not recorded"} •{" "}
+                            <strong>Notes:</strong> {h.notes || "No notes"}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-lg border p-4">
+                  <h4 className="mb-3 font-semibold text-base">
+                    4. Score &amp; Priority Breakdown
+                  </h4>
+
+                  <div className="grid grid-cols-3 gap-4">
+                    <div>
+                      <p className="text-sm text-gray-500">Merit Score</p>
+                      <p className="text-xl font-bold">
+                        {Number(explanationResult.merit_score).toFixed(2)}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="text-sm text-gray-500">Urgency Score</p>
+                      <p className="text-xl font-bold">
+                        {Number(explanationResult.urgency_score).toFixed(2)}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="text-sm text-gray-500">Final Priority</p>
+                      <p className="text-xl font-bold">
+                        {explanationResult.final_priority}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-5">
+                    <h5 className="mb-3 text-sm font-semibold">
+                      Why was this priority assigned?
+                    </h5>
+
+                    <div className="space-y-3">
+                      {explanationResult.factors.map((factor: any) => (
+                        <div
+                          key={factor.feature}
+                          className="rounded border p-3"
+                        >
+                          <p className="font-semibold">
+                            {factor.feature.replaceAll("_", " ")}
+                          </p>
+                          <p className="text-sm text-gray-600">
+                            Value: {Number(factor.value).toFixed(2)}
+                          </p>
+                          <p className="text-sm text-gray-600">
+                            Contribution: {Number(factor.contribution).toFixed(2)}
+                          </p>
+                          <p className="mt-1 text-sm text-gray-700">
+                            {factor.explanation}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {explanationResult.summary && (
+                    <div className="mt-5 rounded bg-gray-100 p-4">
+                      <p className="font-semibold">Summary</p>
+                      <p className="mt-1 text-sm text-gray-700">
+                        {explanationResult.summary}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
+
 
             {["ADMIN", "CLERK", "REGISTRAR"].includes(role) && (
               <button
@@ -2953,9 +3281,9 @@ export default function Home() {
                     }
                   />
 
-                  <input
+                  <select
+                    required
                     className="w-full rounded border p-3"
-                    placeholder="Hearing Type"
                     value={updatedHearing.hearing_type}
                     onChange={(event) =>
                       setUpdatedHearing({
@@ -2963,7 +3291,28 @@ export default function Home() {
                         hearing_type: event.target.value,
                       })
                     }
-                  />
+                  >
+                    <option value="">Select Hearing Type</option>
+                    {updatedHearing.hearing_type &&
+                      ![
+                        "FIRST_HEARING",
+                        "ARGUMENTS",
+                        "INTERIM_RELIEF",
+                        "EVIDENCE",
+                        "FINAL_HEARING",
+                        "ORDER_JUDGMENT",
+                      ].includes(updatedHearing.hearing_type) && (
+                        <option value={updatedHearing.hearing_type}>
+                          {updatedHearing.hearing_type} (Current)
+                        </option>
+                      )}
+                    <option value="FIRST_HEARING">First Hearing / Admission</option>
+                    <option value="ARGUMENTS">Arguments / Submissions</option>
+                    <option value="INTERIM_RELIEF">Interim Relief / Stay</option>
+                    <option value="EVIDENCE">Evidence / Examination</option>
+                    <option value="FINAL_HEARING">Final Hearing</option>
+                    <option value="ORDER_JUDGMENT">Order / Judgment</option>
+                  </select>
 
                   <select
                     className="w-full rounded border p-3"
