@@ -1,6 +1,17 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import CommandNodeCanvas from "@/components/CommandNodeCanvas";
+import CommandHeader from "@/components/CommandHeader";
+import WorkflowQueuePanel from "@/components/WorkflowQueuePanel";
+import {
+  formatIndianDate,
+  formatIndianDateTimeIST,
+  formatIndianNumber,
+  formatINR,
+  getReadableCaseName,
+  getReadableDocketTag,
+} from "@/lib/indianFormat";
 
 const permissions = {
   JUDGE: ["View Cases", "Score Cases", "View Timeline", "View Explanations"],
@@ -350,6 +361,7 @@ export default function Home() {
   const [whatIfResult, setWhatIfResult] = useState<any | null>(null);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [useCommandMap, setUseCommandMap] = useState(true);
   const filteredCases = cases.filter((item) => {
     const query = caseSearch.trim().toLowerCase();
 
@@ -1828,224 +1840,29 @@ export default function Home() {
   }
 
   if (role) {
+    if (useCommandMap) {
+      return (
+        <CommandNodeCanvas
+          role={role}
+          username={username}
+          cases={cases}
+          petitionsCount={petitions.length}
+          queueCount={workflowQueue.length}
+          onSelectCase={(c) => {
+            setSelectedCase(c);
+            setUseCommandMap(false);
+          }}
+          onOpenFullDashboard={() => setUseCommandMap(false)}
+          onQuickAction={() => {
+            setShowPriorityQueue(true);
+            setUseCommandMap(false);
+          }}
+        />
+      );
+    }
+
     return (
-      <main className="judicial-dashboard min-h-screen bg-gray-100 p-8">
-        <style jsx global>{`
-          .judicial-dashboard {
-            --ink: #172b3a;
-            --muted: #687783;
-            --paper: #fffefa;
-            --line: #e6e8e4;
-            --accent: #a77a3e;
-            perspective: 1400px;
-            color: var(--ink);
-            background:
-              radial-gradient(ellipse at 9% 0%, #e8eee9 0, transparent 34%),
-              radial-gradient(ellipse at 100% 80%, #e7e1d3 0, transparent 28%),
-              #f3f4f0;
-            font-family: var(--font-geist-sans), Arial, sans-serif;
-          }
-          .judicial-dashboard > div {
-            max-width: 76rem;
-            animation: judicial-arrive 650ms cubic-bezier(0.2, 0.75, 0.25, 1)
-              both;
-          }
-          .judicial-dashboard > div > div:first-child {
-            padding: clamp(1.25rem, 3vw, 2.75rem);
-            border: 1px solid #e8e9e3;
-            border-radius: 1.5rem;
-            background: var(--paper);
-            box-shadow:
-              0 2px 3px #1c344008,
-              0 30px 80px -38px #243a4066,
-              0 1px 0 #ffffff inset;
-            transform: translateZ(0);
-            transition:
-              box-shadow 250ms ease,
-              transform 250ms ease;
-          }
-          .judicial-dashboard > div > div:first-child:hover {
-            box-shadow:
-              0 4px 8px #1c34400c,
-              0 38px 90px -38px #243a4073,
-              0 1px 0 #ffffff inset;
-            transform: translateY(-2px);
-          }
-          .judicial-dashboard h1,
-          .judicial-dashboard h2,
-          .judicial-dashboard h3 {
-            color: var(--ink);
-            letter-spacing: -0.035em;
-          }
-          .judicial-dashboard h1 {
-            font-family: Georgia, "Times New Roman", serif;
-            font-size: clamp(1.85rem, 4vw, 2.5rem);
-            letter-spacing: -0.045em;
-          }
-          .judicial-dashboard .judicial-hero {
-            position: relative;
-            overflow: hidden;
-            border: 1px solid #dfe7e2;
-            background:
-              radial-gradient(ellipse at 92% 8%, #ffffffc7, transparent 30%),
-              linear-gradient(125deg, #edf2ee, #e6ece8 58%, #f6f1e7);
-            box-shadow:
-              0 12px 30px -22px #19344647,
-              0 1px 0 #fff inset;
-          }
-          .judicial-dashboard .judicial-hero::after {
-            position: absolute;
-            top: -4rem;
-            right: -2rem;
-            width: 13rem;
-            height: 13rem;
-            border: 1px solid #a77a3e24;
-            border-radius: 50%;
-            box-shadow:
-              0 0 0 1.5rem #a77a3e08,
-              0 0 0 3rem #a77a3e05;
-            content: "";
-            pointer-events: none;
-          }
-          .judicial-dashboard button {
-            min-height: 2.65rem;
-            border: 1px solid transparent;
-            border-radius: 0.7rem;
-            padding: 0.65rem 1rem;
-            font-size: 0.875rem;
-            font-weight: 600;
-            letter-spacing: 0.005em;
-            box-shadow: 0 1px 2px #172b3a12;
-            transition:
-              transform 160ms ease,
-              box-shadow 160ms ease,
-              filter 160ms ease;
-          }
-          .judicial-dashboard button:hover {
-            filter: brightness(1.08);
-            transform: translateY(-1px);
-            box-shadow: 0 7px 16px #172b3a1c;
-          }
-          .judicial-dashboard button:focus-visible,
-          .judicial-dashboard input:focus-visible,
-          .judicial-dashboard select:focus-visible,
-          .judicial-dashboard textarea:focus-visible {
-            outline: 3px solid #b28a5270;
-            outline-offset: 2px;
-          }
-          .judicial-dashboard button.bg-black,
-          .judicial-dashboard button.bg-gray-700 {
-            background: #193446;
-          }
-          .judicial-dashboard button.bg-blue-600,
-          .judicial-dashboard button.bg-blue-700 {
-            background: #315d70;
-          }
-          .judicial-dashboard button.bg-green-700 {
-            background: #486b58;
-          }
-          .judicial-dashboard button.bg-purple-600,
-          .judicial-dashboard button.bg-purple-700 {
-            background: #66577d;
-          }
-          .judicial-dashboard button.bg-orange-600 {
-            background: #a66d37;
-          }
-          .judicial-dashboard button.bg-gray-500,
-          .judicial-dashboard button.bg-gray-600 {
-            background: #687783;
-          }
-          .judicial-dashboard input,
-          .judicial-dashboard select,
-          .judicial-dashboard textarea {
-            min-height: 2.8rem;
-            border: 1px solid #dfe3df;
-            border-radius: 0.7rem;
-            background: #fff;
-            color: var(--ink);
-            box-shadow: 0 1px 2px #172b3a08;
-          }
-          .judicial-dashboard input::placeholder,
-          .judicial-dashboard textarea::placeholder {
-            color: #89949a;
-          }
-          .judicial-dashboard [class*="rounded-lg"][class*="border"],
-          .judicial-dashboard [class*="rounded-lg"][class*="bg-gray-50"],
-          .judicial-dashboard [class*="rounded-lg"][class*="bg-white"] {
-            border-color: var(--line);
-            border-radius: 1rem;
-            box-shadow: 0 5px 16px -14px #19344680;
-            transition:
-              box-shadow 200ms ease,
-              transform 200ms ease;
-          }
-          .judicial-dashboard [class*="rounded-lg"][class*="border"]:hover,
-          .judicial-dashboard [class*="rounded-lg"][class*="bg-gray-50"]:hover,
-          .judicial-dashboard [class*="rounded-lg"][class*="bg-white"]:hover {
-            box-shadow: 0 12px 24px -18px #1934468c;
-          }
-          .judicial-dashboard table {
-            overflow: hidden;
-            border: 1px solid var(--line);
-            border-radius: 0.9rem;
-            color: #334753;
-            font-size: 0.9rem;
-          }
-          .judicial-dashboard th {
-            background: #f3f5f2;
-            color: #52636c;
-            font-size: 0.73rem;
-            font-weight: 700;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-          }
-          .judicial-dashboard td,
-          .judicial-dashboard th {
-            border-color: var(--line);
-          }
-          .judicial-dashboard tbody tr:hover {
-            background: #f8f8f4;
-          }
-          @keyframes judicial-arrive {
-            from {
-              opacity: 0;
-              transform: translateY(14px) scale(0.992);
-            }
-            to {
-              opacity: 1;
-              transform: translateY(0) scale(1);
-            }
-          }
-          .judicial-dashboard .text-gray-500,
-          .judicial-dashboard .text-gray-600 {
-            color: var(--muted);
-          }
-          .judicial-dashboard .text-gray-700 {
-            color: #435661;
-          }
-          @media (max-width: 640px) {
-            .judicial-dashboard {
-              padding: 1rem;
-            }
-            .judicial-dashboard > div > div:first-child {
-              border-radius: 1.1rem;
-            }
-            .judicial-dashboard button {
-              max-width: 100%;
-              margin: 0.25rem 0.25rem 0.25rem 0;
-            }
-          }
-          @media (prefers-reduced-motion: reduce) {
-            .judicial-dashboard *,
-            .judicial-dashboard *::before,
-            .judicial-dashboard *::after {
-              animation-duration: 0.01ms !important;
-              animation-iteration-count: 1 !important;
-              scroll-behavior: auto !important;
-              transition-duration: 0.01ms !important;
-            }
-          }
-        `}</style>
+      <main className="judicial-dashboard min-h-screen nyaya-command-bg text-slate-100 p-4 sm:p-6 lg:p-8">
         <div className="mx-auto max-w-5xl">
           <div className="rounded-lg bg-white p-8 shadow">
             {/* Header */}
@@ -2380,7 +2197,7 @@ export default function Home() {
                 <h2 className="text-xl font-bold">Create Petition</h2>
                 <p className="mt-1 text-sm text-gray-600">
                   File a petition under{" "}
-                  <strong>{selectedCase.case_number}</strong>. Choose the
+                  <strong>{getReadableCaseName(selectedCase)}</strong>. Choose the
                   petition type and fill in clear details using the examples
                   below each field.
                 </p>
@@ -2703,7 +2520,7 @@ export default function Home() {
                   </h2>
                   <p className="mt-1 text-sm text-gray-600">
                     Chronological record of hearings and outcomes for{" "}
-                    <strong>{caseHistory.case_number}</strong> —{" "}
+                    <strong>{getReadableCaseName(caseHistory)}</strong> —{" "}
                     {caseHistory.case_title} ({caseHistory.case_type}). Total
                     hearings: <strong>{caseHistory.hearings?.length || 0}</strong>.
                   </p>
@@ -3094,7 +2911,7 @@ export default function Home() {
                   </p>
 
                   <p className="break-all text-sm text-gray-500">
-                    Case ID: {prioritizationResult.case_id}
+                    Matter: {getReadableCaseName(selectedCase || prioritizationResult)}
                   </p>
 
                   {showPrioritizationBreakdown && (
@@ -3438,7 +3255,7 @@ export default function Home() {
                     <p className="text-xs text-gray-600">
                       Evaluate age, disability, financial vulnerability, and
                       statutory/humanitarian indicators for{" "}
-                      <strong>{selectedCase.case_number}</strong>.
+                      <strong>{getReadableCaseName(selectedCase)}</strong>.
                     </p>
 
                     <div className="grid gap-3 sm:grid-cols-3">
@@ -3583,7 +3400,7 @@ export default function Home() {
                     <p className="text-xs text-gray-600">
                       Simulate hypothetical merit and urgency score changes (0–1)
                       to preview resulting case priority for{" "}
-                      <strong>{selectedCase.case_number}</strong>.
+                      <strong>{getReadableCaseName(selectedCase)}</strong>.
                     </p>
 
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -3707,34 +3524,37 @@ export default function Home() {
                   <p className="mt-1 text-sm text-gray-600">
                     Combines the case background, recorded evidence/petitions,
                     hearing progression, and score breakdown for{" "}
-                    <strong>{selectedCase?.case_number || "this case"}</strong>.
+                    <strong>{getReadableCaseName(selectedCase, "this matter")}</strong>.
                   </p>
                 </div>
 
                 <div className="rounded-lg border bg-gray-50 p-4 space-y-2">
-                  <h4 className="font-semibold text-base">
-                    1. Case Story &amp; Background
-                  </h4>
-                  <p className="text-sm">
-                    <strong>Title:</strong> {selectedCase?.title || "N/A"}
-                  </p>
-                  <p className="text-sm">
-                    <strong>Type &amp; Category:</strong>{" "}
-                    {selectedCase?.case_type || "N/A"}
-                    {selectedCase?.category ? ` (${selectedCase.category})` : ""} —{" "}
-                    <strong>Status:</strong> {selectedCase?.status || "N/A"}
-                    {selectedCase?.filing_date
-                      ? ` — Filed: ${selectedCase.filing_date}`
-                      : ""}
-                  </p>
-                  <p className="text-sm text-gray-800 whitespace-pre-line">
-                    <strong>What Happened / Case Description:</strong>{" "}
-                    {selectedCase?.description &&
-                    selectedCase.description.trim()
-                      ? selectedCase.description
-                      : "No detailed case description recorded yet."}
-                  </p>
-                </div>
+<div className="rounded-lg border bg-gray-50 p-4 space-y-2">
+                    <h4 className="font-semibold text-base">
+                      1. Case Story &amp; Background
+                    </h4>
+                    <p className="text-sm">
+                      <strong>Matter:</strong> {getReadableCaseName(selectedCase)}
+                    </p>
+                    <p className="text-sm">
+                      <strong>Type &amp; Category:</strong>{" "}
+                      {selectedCase?.case_type || "N/A"}
+                      {selectedCase?.category ? " (" + selectedCase.category + ")" : ""}
+                      {" · "}
+                      <strong>Status:</strong> {selectedCase?.status || "N/A"}
+                      {selectedCase?.filing_date
+                        ? " · Filed: " + formatIndianDate(selectedCase.filing_date)
+                        : ""}
+                    </p>
+                    <p className="text-sm text-gray-800 whitespace-pre-line">
+                      <strong>What Happened / Case Description:</strong>{" "}
+                      {selectedCase?.description &&
+                      String(selectedCase.description).trim()
+                        ? selectedCase.description
+                        : "No detailed case description recorded yet."}
+                    </p>
+                  </div>
+                  </div>
 
                 <div className="rounded-lg border bg-gray-50 p-4 space-y-3">
                   <h4 className="font-semibold text-base">
@@ -4237,12 +4057,12 @@ export default function Home() {
 
                   <p>
                     <strong>Created:</strong>{" "}
-                    {new Date(selectedPetition.created_at).toLocaleString()}
+                    {formatIndianDateTimeIST(selectedPetition.created_at)}
                   </p>
 
                   <p>
                     <strong>Last Updated:</strong>{" "}
-                    {new Date(selectedPetition.updated_at).toLocaleString()}
+                    {formatIndianDateTimeIST(selectedPetition.updated_at)}
                   </p>
                 </div>
 
@@ -4523,7 +4343,7 @@ export default function Home() {
                           <td className="border p-2">{log.entity_id || "-"}</td>
                           <td className="border p-2">{log.details || "-"}</td>
                           <td className="border p-2">
-                            {new Date(log.created_at).toLocaleString()}
+                            {formatIndianDateTimeIST(log.created_at)}
                           </td>
                         </tr>
                       ))}
@@ -4817,14 +4637,16 @@ export default function Home() {
                                 className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5"
                               >
                                 <span className="font-medium text-gray-900">
-                                  #{idx + 1} · {slot.case_number || slot.case_id || "Case"}
+                                  #{idx + 1} · {getReadableCaseName(slot)}
                                 </span>
-                                <span className="text-gray-600">
-                                  {slot.scheduled_start || slot.start_time || "Slot assigned"}
-                                  {slot.courtroom_name || slot.courtroom_id
-                                    ? ` · ${slot.courtroom_name || slot.courtroom_id}`
-                                    : ""}
-                                </span>
+                                  <span className="text-slate-300">
+                                    {slot.scheduled_start || slot.start_time
+                                      ? formatIndianDateTimeIST(slot.scheduled_start || slot.start_time)
+                                      : "Slot assigned"}
+                                    {(slot.courtroom_name || slot.courtroom_id) && (
+                                      <span>{" • "}{slot.courtroom_name || slot.courtroom_id}</span>
+                                    )}
+                                  </span>
                               </div>
                             ))}
                           </div>
@@ -4948,7 +4770,7 @@ export default function Home() {
                           .map((val, idx) => {
                             const x = 24 + idx * 46;
                             const y = 96 - Math.round((val / maxSeries) * 72);
-                            return `${x},${y}`;
+                            return String(x) + "," + String(y);
                           })
                           .join(" ");
 
@@ -5028,7 +4850,7 @@ export default function Home() {
                                     fill="transparent"
                                     stroke="#2563eb"
                                     strokeWidth="12"
-                                    strokeDasharray={`${civilDash} ${circumference}`}
+                                    strokeDasharray={String(civilDash) + " " + String(circumference)}
                                     transform="rotate(-90 50 50)"
                                   />
                                   <circle
@@ -5038,7 +4860,7 @@ export default function Home() {
                                     fill="transparent"
                                     stroke="#16a34a"
                                     strokeWidth="12"
-                                    strokeDasharray={`${criminalDash} ${circumference}`}
+                                    strokeDasharray={String(criminalDash) + " " + String(circumference)}
                                     strokeDashoffset={-civilDash}
                                     transform="rotate(-90 50 50)"
                                   />
@@ -5049,7 +4871,7 @@ export default function Home() {
                                     fill="transparent"
                                     stroke="#d97706"
                                     strokeWidth="12"
-                                    strokeDasharray={`${otherDash} ${circumference}`}
+                                    strokeDasharray={String(otherDash) + " " + String(circumference)}
                                     strokeDashoffset={-(civilDash + criminalDash)}
                                     transform="rotate(-90 50 50)"
                                   />
@@ -5103,7 +4925,7 @@ export default function Home() {
                                     <div className="flex-1 h-4 rounded bg-gray-100 overflow-hidden">
                                       <div
                                         className="h-full bg-blue-700 rounded"
-                                        style={{ width: `${widthPct}%` }}
+                                        style={{ width: String(widthPct) + "%" }}
                                       />
                                     </div>
                                     <span className="w-8 text-right font-medium">{st.count}</span>
@@ -5279,56 +5101,14 @@ export default function Home() {
             )}
 
             {/* Workflow Priority Queue */}
-              {showPriorityQueue && (
-                <div className="mt-8 rounded-lg border bg-white p-6">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-xl font-bold">Workflow Priority Queue</h2>
-                      <p className="mt-1 text-sm text-gray-600">Cases ranked by urgency, merit, priority and risk.</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => void loadWorkflowQueue()} className="rounded border px-3 py-1 text-xs font-medium hover:bg-gray-50">
-                        Refresh Queue
-                      </button>
-                      <span className="rounded-full bg-gray-100 px-3 py-1 text-sm font-medium">{workflowQueue.length} cases</span>
-                    </div>
-                  </div>
-                  {workflowQueue.length === 0 ? (
-                    <p className="mt-4 text-sm text-gray-500">No items currently in the workflow priority queue.</p>
-                  ) : (
-                    <div className="mt-5 overflow-x-auto">
-                      <table className="w-full border-collapse">
-                        <thead>
-                          <tr className="border-b text-left">
-                            <th className="p-3">Rank</th>
-                            <th className="p-3">Case</th>
-                            <th className="p-3">Priority</th>
-                            <th className="p-3">Urgency</th>
-                            <th className="p-3">Merit</th>
-                            <th className="p-3">Risk</th>
-                            <th className="p-3">Queue Score</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {workflowQueue.map((item: any, index: number) => (
-                            <tr key={item.case_id ?? index} className="border-b">
-                              <td className="p-3 font-semibold">{item.rank ?? index + 1}</td>
-                              <td className="p-3">{item.case_number || item.case_id || "Unknown case"}</td>
-                              <td className="p-3">{item.final_priority || item.priority_level || item.priority || "—"}</td>
-                              <td className="p-3">{typeof item.urgency_score === "number" ? item.urgency_score.toFixed(3) : "—"}</td>
-                              <td className="p-3">{typeof item.merit_score === "number" ? item.merit_score.toFixed(3) : "—"}</td>
-                              <td className="p-3">{item.risk_level || item.risk || "LOW"}</td>
-                              <td className="p-3 font-semibold">{typeof item.queue_score === "number" ? item.queue_score.toFixed(3) : "—"}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )}
+                {showPriorityQueue && (
+                  <WorkflowQueuePanel
+                    workflowQueue={workflowQueue}
+                    onRefresh={() => loadWorkflowQueue()}
+                  />
+                )}
 
-              {/* Message */}
+                {/* Message */}
             {message && <p className="mt-4 text-sm text-gray-600">{message}</p>}
 
             {/* Cases Table */}
@@ -5380,11 +5160,9 @@ export default function Home() {
                               key={pool}
                               type="button"
                               onClick={() => setCasePool(pool)}
-                              className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                                casePool === pool
-                                  ? "bg-black text-white border-black"
-                                  : "bg-white text-gray-700 hover:bg-gray-50"
-                              }`}
+                              className={'rounded-lg border px-3 py-1.5 text-xs font-medium ' + (casePool === pool
+                                  ? "bg-amber-500/20 text-amber-300 border-amber-400/50"
+                                  : "bg-slate-900/80 text-slate-300 border-slate-700/70 hover:bg-slate-800")}
                             >
                               {pool} Pool ({count})
                             </button>
@@ -5479,11 +5257,11 @@ export default function Home() {
                                 onClick={() => loadCaseDetails(item.id)}
                                 className="font-medium underline"
                               >
-                                {item.case_number}
+                                {getReadableCaseName(item)}
                               </button>
                             </td>
 
-                            <td className="p-3">{item.title || "—"}</td>
+                            <td className="p-3">{getReadableCaseName(item)}</td>
 
                             <td className="p-3">{item.case_type || "—"}</td>
 
@@ -5531,366 +5309,9 @@ export default function Home() {
     );
   }
 
-  {
-    /* Login */
-  }
   return (
-    <main className="judicial-login min-h-screen bg-gray-100">
-      <style jsx global>{`
-        .judicial-login {
-          --ink: #172b3a;
-          --muted: #71808a;
-          --gold: #c69b5c;
-          position: relative;
-          display: grid;
-          min-height: 100vh;
-          grid-template-columns: minmax(0, 1fr) minmax(22rem, 0.82fr);
-          align-items: center;
-          gap: clamp(2rem, 7vw, 7rem);
-          overflow: hidden;
-          padding: clamp(1.5rem, 7vw, 7rem);
-          color: var(--ink);
-          background:
-            radial-gradient(ellipse at 15% 10%, #41637a 0, transparent 36%),
-            radial-gradient(ellipse at 95% 85%, #987349 0, transparent 27%),
-            radial-gradient(ellipse at 50% 50%, #1d3a4b 0, transparent 62%),
-            #152c3a;
-          font-family: var(--font-geist-sans), Arial, sans-serif;
-        }
-        .judicial-login::before,
-        .judicial-login::after {
-          position: absolute;
-          border: 1px solid #ffffff0d;
-          border-radius: 50%;
-          content: "";
-          pointer-events: none;
-        }
-        .judicial-login::before {
-          top: -23rem;
-          left: 23%;
-          width: 54rem;
-          height: 54rem;
-          box-shadow:
-            0 0 0 4rem #ffffff04,
-            0 0 0 8rem #ffffff03;
-        }
-        .judicial-login::after {
-          right: -10rem;
-          bottom: -19rem;
-          width: 42rem;
-          height: 42rem;
-        }
-        .judicial-login .login-story,
-        .judicial-login .login-panel {
-          position: relative;
-          z-index: 1;
-          animation: login-arrive 800ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
-        }
-        .judicial-login .login-story {
-          max-width: 38rem;
-          color: #f7f5ef;
-          animation-delay: 80ms;
-        }
-        .judicial-login .login-eyebrow {
-          display: inline-flex;
-          align-items: center;
-          gap: 0.65rem;
-          color: #e7c994;
-          font-size: 0.72rem;
-          font-weight: 700;
-          letter-spacing: 0.19em;
-          text-transform: uppercase;
-        }
-        .judicial-login .login-eyebrow::before {
-          width: 1.8rem;
-          height: 1px;
-          background: var(--gold);
-          content: "";
-        }
-        .judicial-login .login-headline {
-          max-width: 10ch;
-          margin-top: 1.5rem;
-          color: #fffefa;
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: clamp(3.2rem, 6.7vw, 6.4rem);
-          font-weight: 500;
-          letter-spacing: -0.065em;
-          line-height: 0.99;
-        }
-        .judicial-login .login-description {
-          max-width: 32rem;
-          margin-top: 1.5rem;
-          color: #d0dbe0;
-          font-size: clamp(1rem, 1.4vw, 1.15rem);
-          line-height: 1.8;
-        }
-        .judicial-login .login-seal-stage {
-          position: relative;
-          display: grid;
-          width: min(100%, 25rem);
-          min-height: 15rem;
-          margin-top: 2rem;
-          place-items: center;
-          perspective: 900px;
-        }
-        .judicial-login .login-seal {
-          position: relative;
-          display: grid;
-          width: 10rem;
-          height: 10rem;
-          place-items: center;
-          border: 1px solid #dfbf88;
-          border-radius: 50%;
-          background:
-            radial-gradient(circle at 34% 25%, #f0d7a866, transparent 26%),
-            linear-gradient(145deg, #35596a, #193646 68%, #122a39);
-          box-shadow:
-            0 1.3rem 2rem -1.2rem #07151c,
-            0 0 0 0.55rem #ffffff08,
-            0 0 0 0.6rem #c69b5c55,
-            0 0 3rem #c69b5c35,
-            inset 1px 2px 2px #ffffff5c,
-            inset -8px -12px 20px #07192380;
-          transform: rotateX(12deg) rotateY(-15deg);
-          animation: seal-float 5s ease-in-out infinite;
-        }
-        .judicial-login .login-seal::before,
-        .judicial-login .login-seal::after {
-          position: absolute;
-          border: 1px solid #dfbf885e;
-          border-radius: 50%;
-          content: "";
-        }
-        .judicial-login .login-seal::before {
-          inset: 0.55rem;
-        }
-        .judicial-login .login-seal::after {
-          inset: -1.1rem;
-          border-style: dashed;
-          opacity: 0.6;
-        }
-        .judicial-login .login-seal svg {
-          width: 4.3rem;
-          height: 4.3rem;
-          color: #e9cd9c;
-          filter: drop-shadow(0 3px 4px #07192390);
-        }
-        .judicial-login .seal-orbit {
-          position: absolute;
-          width: 14rem;
-          height: 5.2rem;
-          border: 1px solid #d7bc8b38;
-          border-radius: 50%;
-          transform: rotate(-24deg);
-        }
-        .judicial-login .seal-orbit::after {
-          position: absolute;
-          top: 0.42rem;
-          right: 2.25rem;
-          width: 0.52rem;
-          height: 0.52rem;
-          border-radius: 50%;
-          background: #e5c28a;
-          box-shadow: 0 0 1rem #e5c28a;
-          content: "";
-        }
-        .judicial-login .story-note {
-          display: flex;
-          align-items: center;
-          gap: 0.75rem;
-          margin-top: 0.4rem;
-          color: #d0dbe0;
-          font-size: 0.82rem;
-          letter-spacing: 0.03em;
-        }
-        .judicial-login .story-note span {
-          width: 0.42rem;
-          height: 0.42rem;
-          border-radius: 50%;
-          background: #d6bd8b;
-          box-shadow: 0 0 0 0.3rem #d6bd8b20;
-        }
-        .judicial-login .login-panel {
-          width: 100%;
-          justify-self: end;
-          animation-delay: 180ms;
-        }
-        .judicial-login form {
-          position: relative;
-          overflow: hidden;
-          width: 100%;
-          max-width: 30rem;
-          margin-left: auto;
-          padding: clamp(2rem, 4vw, 3.2rem);
-          border: 1px solid #ffffffad;
-          border-radius: 1.5rem;
-          background: linear-gradient(145deg, #ffffff, #fffefa 75%), #fffefa;
-          box-shadow:
-            0 2rem 5rem -2rem #06141caa,
-            0 0 0 0.6rem #ffffff08,
-            inset 0 1px 0 #fff;
-          transform: perspective(1200px) rotateY(-2deg);
-          transition:
-            transform 350ms ease,
-            box-shadow 350ms ease;
-        }
-        .judicial-login form:hover {
-          box-shadow:
-            0 2.5rem 6rem -2rem #06141cb8,
-            0 0 0 0.6rem #ffffff0c,
-            inset 0 1px 0 #fff;
-          transform: perspective(1200px) rotateY(0deg) translateY(-3px);
-        }
-        .judicial-login form::before {
-          position: absolute;
-          inset: 0 0 auto;
-          height: 0.32rem;
-          background: linear-gradient(90deg, #a77a3e, #e4d0a6, #a77a3e);
-          content: "";
-        }
-        .judicial-login h1 {
-          color: var(--ink);
-          font-family: Georgia, "Times New Roman", serif;
-          font-size: clamp(2.15rem, 4vw, 2.55rem);
-          letter-spacing: -0.05em;
-        }
-        .judicial-login .login-kicker {
-          color: #9a6d35;
-          font-size: 0.68rem;
-          font-weight: 700;
-          letter-spacing: 0.18em;
-          text-transform: uppercase;
-        }
-        .judicial-login .login-caption {
-          color: var(--muted);
-        }
-        .judicial-login input {
-          min-height: 3.2rem;
-          border: 1px solid #dfe3df;
-          border-radius: 0.75rem;
-          background: #fff;
-          color: var(--ink);
-          transition:
-            border-color 160ms ease,
-            box-shadow 160ms ease;
-        }
-        .judicial-login input:focus {
-          border-color: #a77a3e;
-          outline: 0;
-          box-shadow: 0 0 0 4px #a77a3e22;
-        }
-        .judicial-login input::placeholder {
-          color: #89949a;
-        }
-        .judicial-login button {
-          min-height: 3.2rem;
-          border: 0;
-          border-radius: 0.75rem;
-          background: #193446;
-          font-size: 0.95rem;
-          font-weight: 650;
-          box-shadow: 0 8px 18px #19344626;
-          transition:
-            transform 160ms ease,
-            background 160ms ease;
-        }
-        .judicial-login button:hover {
-          transform: translateY(-1px);
-          background: #254a5e;
-        }
-        .judicial-login button:focus-visible {
-          outline: 3px solid #a77a3e88;
-          outline-offset: 3px;
-        }
-        @keyframes login-arrive {
-          from {
-            opacity: 0;
-            transform: translateY(20px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        @keyframes seal-float {
-          0%,
-          100% {
-            transform: translateY(0) rotateX(12deg) rotateY(-15deg);
-          }
-          50% {
-            transform: translateY(-9px) rotateX(16deg) rotateY(-10deg);
-          }
-        }
-        @media (max-width: 900px) {
-          .judicial-login {
-            grid-template-columns: minmax(0, 1fr) minmax(20rem, 0.9fr);
-            gap: 2rem;
-            padding: 3rem;
-          }
-          .judicial-login .login-headline {
-            font-size: clamp(3rem, 7vw, 4.8rem);
-          }
-          .judicial-login .login-seal-stage {
-            min-height: 12rem;
-          }
-          .judicial-login .login-seal {
-            width: 8rem;
-            height: 8rem;
-          }
-        }
-        @media (max-width: 680px) {
-          .judicial-login {
-            grid-template-columns: 1fr;
-            gap: 1.5rem;
-            padding: 2rem 1.25rem;
-          }
-          .judicial-login .login-story {
-            padding: 1rem 0.35rem 0;
-          }
-          .judicial-login .login-headline {
-            max-width: 12ch;
-            margin-top: 1rem;
-            font-size: clamp(2.8rem, 12vw, 4rem);
-          }
-          .judicial-login .login-description {
-            margin-top: 0.85rem;
-            font-size: 0.95rem;
-          }
-          .judicial-login .login-seal-stage {
-            position: absolute;
-            top: -0.7rem;
-            right: 0;
-            width: 6rem;
-            min-height: 6rem;
-            margin: 0;
-            opacity: 0.62;
-            transform: scale(0.54);
-            transform-origin: top right;
-          }
-          .judicial-login .story-note {
-            margin-top: 0.75rem;
-            font-size: 0.72rem;
-          }
-          .judicial-login form {
-            max-width: none;
-            padding: 2rem 1.5rem;
-            transform: none;
-          }
-          .judicial-login form:hover {
-            transform: translateY(-2px);
-          }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .judicial-login *,
-          .judicial-login *::before,
-          .judicial-login *::after {
-            animation-duration: 0.01ms !important;
-            animation-iteration-count: 1 !important;
-            scroll-behavior: auto !important;
-            transition-duration: 0.01ms !important;
-          }
-        }
-      `}</style>
+    <main className="judicial-login min-h-screen nyaya-command-bg text-slate-100">
+      
       <section className="login-story" aria-label="About Nyaya-Gati">
         <p className="login-eyebrow">Court administration, reimagined</p>
         <h2 className="login-headline">Justice, with clarity.</h2>
@@ -5901,7 +5322,7 @@ export default function Home() {
         <div className="login-seal-stage" aria-hidden="true">
           <div className="seal-orbit" />
           <div className="login-seal">
-            <svg viewBox="0 0 72 72" fill="none">
+            <svg viewBox="0 0 72 72" width="40" height="40" className="h-10 w-10 shrink-0" fill="none">
               <path
                 d="M36 13v39M21 25h30M24 25 14 43h20L24 25Zm24 0L38 43h20L48 25ZM29 57h14M25 62h22M36 9v4"
                 stroke="currentColor"
