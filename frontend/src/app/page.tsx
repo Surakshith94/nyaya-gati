@@ -498,7 +498,7 @@ export default function Home() {
         return;
       }
 
-      setWorkflowQueue(Array.isArray(data) ? data : data.queue || []);
+      setWorkflowQueue(Array.isArray(data) ? data : data.cases ?? data.queue ?? []);
     } catch {
       setMessage("Cannot connect to backend");
     }
@@ -5314,7 +5314,7 @@ export default function Home() {
                             <tr key={item.case_id ?? index} className="border-b">
                               <td className="p-3 font-semibold">{item.rank ?? index + 1}</td>
                               <td className="p-3">{item.case_number || item.case_id || "Unknown case"}</td>
-                              <td className="p-3">{item.priority_level || item.priority || "—"}</td>
+                              <td className="p-3">{item.final_priority || item.priority_level || item.priority || "—"}</td>
                               <td className="p-3">{typeof item.urgency_score === "number" ? item.urgency_score.toFixed(3) : "—"}</td>
                               <td className="p-3">{typeof item.merit_score === "number" ? item.merit_score.toFixed(3) : "—"}</td>
                               <td className="p-3">{item.risk_level || item.risk || "LOW"}</td>
