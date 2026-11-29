@@ -3717,6 +3717,20 @@ export default function Home() {
                   </button>
                 )}
 
+                  <p className="mt-3 text-sm text-gray-700">
+                    <strong>Re-Submission Counter (Module 701):</strong>{" "}
+                    {Number(selectedPetition.resubmission_count || 0)} / 2
+                    {Number(selectedPetition.resubmission_count || 0) >= 2
+                      ? " — Maximum re-submission limit reached; further revision/status change requires manual administrative or judicial override via Edit Petition."
+                      : " — Up to 2 re-submissions permitted when a petition is REJECTED."}
+                  </p>
+                  <p className="mt-3 text-sm text-gray-700">
+                    <strong>Re-Submission Counter (Module 701):</strong>{" "}
+                    {Number(selectedPetition.resubmission_count || 0)} / 2
+                    {Number(selectedPetition.resubmission_count || 0) >= 2
+                      ? " — Maximum re-submission limit reached; further revision/status change requires manual administrative or judicial override via Edit Petition."
+                      : " — Up to 2 re-submissions permitted when a petition is REJECTED."}
+                  </p>
                 {["ADMIN", "CLERK", "REGISTRAR"].includes(role) &&
                   String(selectedPetition.status).toUpperCase() ===
                     "REJECTED" &&
