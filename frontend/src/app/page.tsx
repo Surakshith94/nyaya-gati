@@ -35,6 +35,9 @@ export default function Home() {
 
   const [cases, setCases] = useState<any[]>([]);
   const [caseSearch, setCaseSearch] = useState("");
+  const [casePool, setCasePool] = useState<"ALL" | "CIVIL" | "CRIMINAL">("ALL");
+  const [lawyerDashboard, setLawyerDashboard] = useState<any | null>(null);
+  const [litigantDashboard, setLitigantDashboard] = useState<any | null>(null);
   const [selectedCase, setSelectedCase] = useState<any | null>(null);
   const [caseHistory, setCaseHistory] = useState<any | null>(null);
   const [showCreateCase, setShowCreateCase] = useState(false);
@@ -324,6 +327,10 @@ export default function Home() {
   const filteredCases = cases.filter((item) => {
     const query = caseSearch.trim().toLowerCase();
 
+    const normalizedType = String(item.case_type || "").toUpperCase();
+    if (casePool !== "ALL" && normalizedType !== casePool) {
+      return false;
+    }
     if (!query) {
       return true;
     }
@@ -885,6 +892,31 @@ export default function Home() {
       setMessage("What-if simulation completed");
     } catch {
       setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function loadRoleDashboard() {
+    const token = localStorage.getItem("access_token");
+    if (!token || !role) return;
+
+    if (role === "LAWYER") {
+      try {
+        const res = await fetch("http://localhost:8000/dashboard/lawyer", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) setLawyerDashboard(await res.json());
+      } catch {
+        setMessage("Cannot connect to backend");
+      }
+    } else if (role === "LITIGANT") {
+      try {
+        const res = await fetch("http://localhost:8000/dashboard/litigant", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) setLitigantDashboard(await res.json());
+      } catch {
+        setMessage("Cannot connect to backend");
+      }
     }
   }
 
@@ -4675,6 +4707,87 @@ export default function Home() {
                         </button>
                       )}
                     </div>
+
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap gap-2">
+                        {(["ALL", "CIVIL", "CRIMINAL"] as const).map((pool) => {
+                          const count =
+                            pool === "ALL"
+                              ? cases.length
+                              : cases.filter(
+                                  (c) => String(c.case_type || "").toUpperCase() === pool,
+                                ).length;
+                          return (
+                            <button
+                              key={pool}
+                              type="button"
+                              onClick={() => setCasePool(pool)}
+                              className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                                casePool === pool
+                                  ? "bg-black text-white border-black"
+                                  : "bg-white text-gray-700 hover:bg-gray-50"
+                              }`}
+                            >
+                              {pool} Pool ({count})
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {(role === "LAWYER" || role === "LITIGANT") && (
+                        <button
+                          type="button"
+                          onClick={() => void loadRoleDashboard()}
+                          className="rounded-lg border bg-blue-600 px-3 py-1.5 text-xs font-medium text-white"
+                        >
+                          Refresh {role === "LAWYER" ? "Lawyer" : "Litigant"} Dashboard
+                        </button>
+                      )}
+                    </div>
+
+                    {role === "LAWYER" && lawyerDashboard && (
+                      <div className="mt-4 rounded-lg border bg-blue-50 p-4 space-y-2 text-xs">
+                        <div className="font-semibold text-sm">
+                          Lawyer Dashboard Summary
+                        </div>
+                        <div className="grid gap-2 sm:grid-cols-4">
+                          <div className="rounded bg-white p-2.5 border">
+                            <span className="text-gray-500 block">Tracked Cases</span>
+                            <strong className="text-sm">{lawyerDashboard.overview?.total_cases ?? 0}</strong>
+                          </div>
+                          <div className="rounded bg-white p-2.5 border">
+                            <span className="text-gray-500 block">High Priority</span>
+                            <strong className="text-sm">{lawyerDashboard.overview?.high_priority_cases ?? 0}</strong>
+                          </div>
+                          <div className="rounded bg-white p-2.5 border">
+                            <span className="text-gray-500 block">High Risk</span>
+                            <strong className="text-sm">{lawyerDashboard.overview?.high_risk_cases ?? 0}</strong>
+                          </div>
+                          <div className="rounded bg-white p-2.5 border">
+                            <span className="text-gray-500 block">Upcoming Hearings</span>
+                            <strong className="text-sm">{lawyerDashboard.overview?.upcoming_hearings ?? 0}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {role === "LITIGANT" && litigantDashboard && (
+                      <div className="mt-4 rounded-lg border bg-emerald-50 p-4 space-y-2 text-xs">
+                        <div className="font-semibold text-sm">
+                          Litigant Case &amp; Hearing Summary
+                        </div>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <div className="rounded bg-white p-2.5 border">
+                            <span className="text-gray-500 block">My Cases</span>
+                            <strong className="text-sm">{litigantDashboard.overview?.total_cases ?? 0}</strong>
+                          </div>
+                          <div className="rounded bg-white p-2.5 border">
+                            <span className="text-gray-500 block">Upcoming Hearings</span>
+                            <strong className="text-sm">{litigantDashboard.overview?.upcoming_hearings ?? 0}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-3 text-sm text-gray-500">
