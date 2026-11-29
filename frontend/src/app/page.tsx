@@ -309,6 +309,7 @@ export default function Home() {
 
   const [timelineResult, setTimelineResult] = useState<any | null>(null);
   const [timelineHistory, setTimelineHistory] = useState<any[]>([]);
+  const [showTimelinePanel, setShowTimelinePanel] = useState(true);
 
   const [explanationInput, setExplanationInput] = useState({
     legal_relevance: "1",
@@ -1647,6 +1648,7 @@ export default function Home() {
       }
 
       setTimelineResult(data);
+        setShowTimelinePanel(true);
       await loadTimelineHistory(selectedCase.id);
       setShowTimelineForm(false);
       setMessage("Timeline predicted successfully");
@@ -3165,11 +3167,14 @@ export default function Home() {
                 </div>
               </form>
             )}
-            {timelineResult && selectedCase && (
+            {timelineResult && selectedCase && showTimelinePanel && (
               <div className="mt-4 p-4 border rounded-lg">
-                <h3 className="text-lg font-semibold mb-3">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                    <h3 className="text-lg font-semibold">
                   Case Timeline Prediction
                 </h3>
+                    <button type="button" onClick={() => setShowTimelinePanel(false)} className="rounded border px-3 py-1 text-xs font-medium hover:bg-gray-50">Hide Timeline</button>
+                  </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
