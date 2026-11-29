@@ -5163,6 +5163,7 @@ export default function Home() {
                 >
                   Slot Scheduler &amp; Analytics
                 </button>
+                  <button type="button" onClick={() => { const next = !showPriorityQueue; setShowPriorityQueue(next); if (next) void loadWorkflowQueue(); }} className="ml-3 rounded bg-amber-700 px-5 py-3 text-white">Priority Queue</button>
               </>
             )}
 
