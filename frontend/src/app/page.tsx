@@ -109,6 +109,14 @@ export default function Home() {
   });
 
   useEffect(() => {
+    setScheduleForm((prev) =>
+      prev.start_date
+        ? prev
+        : { ...prev, start_date: new Date().toISOString().slice(0, 10) },
+    );
+  }, []);
+
+  useEffect(() => {
     setNewPetition((prev) =>
       prev.petition_number
         ? prev
@@ -208,6 +216,21 @@ export default function Home() {
   });
 
   const [fairnessResult, setFairnessResult] = useState<any | null>(null);
+
+  const [demographicGroups, setDemographicGroups] = useState([
+    { group_name: "Civil Pool", sample_count: "10", positive_count: "7" },
+    { group_name: "Criminal Pool", sample_count: "10", positive_count: "5" },
+  ]);
+  const [demographicResult, setDemographicResult] = useState<any | null>(null);
+
+  const [scheduleForm, setScheduleForm] = useState({
+    start_date: "",
+    days: "5",
+    duration_minutes: "30",
+  });
+  const [scheduleResult, setScheduleResult] = useState<any | null>(null);
+  const [courtroomsList, setCourtroomsList] = useState<any[]>([]);
+  const [judgeAnalytics, setJudgeAnalytics] = useState<any | null>(null);
 
   const [showExplanationForm, setShowExplanationForm] = useState(false);
 
@@ -917,6 +940,110 @@ export default function Home() {
       } catch {
         setMessage("Cannot connect to backend");
       }
+    }
+  }
+
+  async function runDemographicBreakdown(event: FormEvent) {
+    event.preventDefault();
+    const token = localStorage.getItem("access_token");
+    if (!token) return;
+
+    const payloadGroups = demographicGroups
+      .filter((g) => g.group_name.trim().length > 0)
+      .map((g) => ({
+        group_name: g.group_name.trim(),
+        sample_count: Math.max(1, Number(g.sample_count || 1)),
+        positive_count: Math.max(0, Number(g.positive_count || 0)),
+      }));
+
+    if (payloadGroups.length < 2) {
+      setMessage("Provide at least two demographic/case groups for breakdown.");
+      return;
+    }
+
+    setMessage("Running demographic fairness breakdown...");
+    try {
+      const response = await fetch(
+        "http://localhost:8000/fairness/demographic-breakdown",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ groups: payloadGroups }),
+        },
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        setMessage(data.detail || "Demographic breakdown failed");
+        return;
+      }
+      setDemographicResult(data);
+      setMessage("Demographic fairness breakdown completed");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function proposeCourtroomSchedule(event: FormEvent) {
+    event.preventDefault();
+    const token = localStorage.getItem("access_token");
+    if (!token) return;
+
+    setMessage("Proposing courtroom hearing slots...");
+    try {
+      const response = await fetch("http://localhost:8000/scheduling/propose", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          start_date: scheduleForm.start_date,
+          days: Math.min(30, Math.max(1, Number(scheduleForm.days || 5))),
+          duration_minutes: Math.min(
+            480,
+            Math.max(5, Number(scheduleForm.duration_minutes || 30)),
+          ),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setMessage(data.detail || "Schedule proposal failed");
+        return;
+      }
+      setScheduleResult(data);
+      setMessage("Courtroom schedule proposal generated");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function loadCourtAnalyticsAndRooms() {
+    const token = localStorage.getItem("access_token");
+    if (!token) return;
+
+    setMessage("Loading court performance analytics and courtrooms...");
+    try {
+      const [dashRes, roomsRes] = await Promise.all([
+        fetch("http://localhost:8000/dashboard/judge", {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch("http://localhost:8000/courtrooms/", {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
+      if (dashRes.ok) {
+        setJudgeAnalytics(await dashRes.json());
+      }
+      if (roomsRes.ok) {
+        const roomsData = await roomsRes.json();
+        setCourtroomsList(Array.isArray(roomsData) ? roomsData : []);
+      }
+      setMessage("Court analytics and courtrooms updated");
+    } catch {
+      setMessage("Cannot connect to backend");
     }
   }
 
@@ -4457,6 +4584,237 @@ export default function Home() {
                     </p>
                   </div>
                 )}
+
+                <form
+                  onSubmit={runDemographicBreakdown}
+                  className="mt-5 rounded-lg border bg-white p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-semibold text-sm">
+                      Demographic Fairness Breakdown
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDemographicGroups([
+                          ...demographicGroups,
+                          { group_name: "", sample_count: "5", positive_count: "2" },
+                        ])
+                      }
+                      className="rounded border px-2.5 py-1 text-xs"
+                    >
+                      + Add Group
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {demographicGroups.map((grp, idx) => (
+                      <div key={idx} className="grid gap-2 sm:grid-cols-3">
+                        <input
+                          type="text"
+                          value={grp.group_name}
+                          onChange={(e) => {
+                            const nextGroups = [...demographicGroups];
+                            nextGroups[idx] = { ...grp, group_name: e.target.value };
+                            setDemographicGroups(nextGroups);
+                          }}
+                          placeholder="Group name"
+                          className="rounded border px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="number"
+                          min="1"
+                          value={grp.sample_count}
+                          onChange={(e) => {
+                            const nextGroups = [...demographicGroups];
+                            nextGroups[idx] = { ...grp, sample_count: e.target.value };
+                            setDemographicGroups(nextGroups);
+                          }}
+                          placeholder="Sample count"
+                          className="rounded border px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          value={grp.positive_count}
+                          onChange={(e) => {
+                            const nextGroups = [...demographicGroups];
+                            nextGroups[idx] = { ...grp, positive_count: e.target.value };
+                            setDemographicGroups(nextGroups);
+                          }}
+                          placeholder="Positive count"
+                          className="rounded border px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="rounded bg-purple-700 px-4 py-1.5 text-xs text-white"
+                  >
+                    Run Demographic Breakdown
+                  </button>
+
+                  {demographicResult && (
+                    <div className="rounded border bg-gray-50 p-3 text-xs space-y-2">
+                      <p>
+                        <strong>Reference Group:</strong>{" "}
+                        {demographicResult.reference_group} —{" "}
+                        <strong>Overall Alert:</strong>{" "}
+                        {demographicResult.overall_alert ? "YES (< 0.80)" : "No"}
+                      </p>
+                      {Array.isArray(demographicResult.groups) && (
+                        <div className="overflow-x-auto">
+                          <table className="w-full border-collapse text-left">
+                            <thead>
+                              <tr className="border-b">
+                                <th className="py-1 pr-2">Group</th>
+                                <th className="py-1 pr-2">Rate</th>
+                                <th className="py-1 pr-2">Disparate Impact</th>
+                                <th className="py-1">Alert</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {demographicResult.groups.map((g: any, i: number) => (
+                                <tr key={i} className="border-b last:border-b-0">
+                                  <td className="py-1 pr-2">{g.group_name}</td>
+                                  <td className="py-1 pr-2">
+                                    {Number(g.positive_rate ?? 0).toFixed(2)}
+                                  </td>
+                                  <td className="py-1 pr-2">
+                                    {Number(g.disparate_impact ?? 0).toFixed(2)}
+                                  </td>
+                                  <td className="py-1">{g.alert ? "Alert" : "OK"}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </form>
+
+                <div className="mt-6 rounded-lg border bg-white p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-semibold text-sm">
+                      Courtroom Slot Scheduling &amp; Court Performance Analytics
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => void loadCourtAnalyticsAndRooms()}
+                      className="rounded border bg-slate-800 px-3 py-1.5 text-xs text-white"
+                    >
+                      Load Court Analytics &amp; Rooms
+                    </button>
+                  </div>
+
+                  <form
+                    onSubmit={proposeCourtroomSchedule}
+                    className="grid gap-2 sm:grid-cols-4 items-end"
+                  >
+                    <div>
+                      <label className="block text-xs font-medium">Start Date</label>
+                      <input
+                        type="date"
+                        value={scheduleForm.start_date}
+                        onChange={(e) =>
+                          setScheduleForm({ ...scheduleForm, start_date: e.target.value })
+                        }
+                        className="mt-1 w-full rounded border px-2 py-1 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium">Days (1–30)</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="30"
+                        value={scheduleForm.days}
+                        onChange={(e) =>
+                          setScheduleForm({ ...scheduleForm, days: e.target.value })
+                        }
+                        className="mt-1 w-full rounded border px-2 py-1 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium">Slot Mins (5–480)</label>
+                      <input
+                        type="number"
+                        min="5"
+                        max="480"
+                        value={scheduleForm.duration_minutes}
+                        onChange={(e) =>
+                          setScheduleForm({
+                            ...scheduleForm,
+                            duration_minutes: e.target.value,
+                          })
+                        }
+                        className="mt-1 w-full rounded border px-2 py-1 text-xs"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="rounded bg-blue-700 px-3 py-1.5 text-xs text-white"
+                    >
+                      Propose Slots
+                    </button>
+                  </form>
+
+                  {scheduleResult && (
+                    <div className="rounded border bg-gray-50 p-3 text-xs space-y-1">
+                      <p>
+                        <strong>Scheduled:</strong> {scheduleResult.scheduled_cases ?? 0} /{" "}
+                        {scheduleResult.total_cases ?? 0} cases (
+                        <strong>Unscheduled:</strong> {scheduleResult.unscheduled_cases ?? 0})
+                      </p>
+                      {Array.isArray(scheduleResult.assignments) &&
+                        scheduleResult.assignments.length > 0 && (
+                          <p className="text-gray-600">
+                            Top slot: {scheduleResult.assignments[0].case_number || "Case"} —{" "}
+                            {scheduleResult.assignments[0].scheduled_start || "Pending slot"}
+                          </p>
+                        )}
+                    </div>
+                  )}
+
+                  {judgeAnalytics?.overview && (
+                    <div className="grid gap-2 sm:grid-cols-4 text-xs">
+                      <div className="rounded border bg-gray-50 p-2.5">
+                        <span className="text-gray-500 block">Total Cases</span>
+                        <strong className="text-sm">{judgeAnalytics.overview.total_cases ?? 0}</strong>
+                      </div>
+                      <div className="rounded border bg-gray-50 p-2.5">
+                        <span className="text-gray-500 block">High Priority</span>
+                        <strong className="text-sm">
+                          {judgeAnalytics.overview.high_priority_cases ?? 0}
+                        </strong>
+                      </div>
+                      <div className="rounded border bg-gray-50 p-2.5">
+                        <span className="text-gray-500 block">High Risk</span>
+                        <strong className="text-sm">
+                          {judgeAnalytics.overview.high_risk_cases ?? 0}
+                        </strong>
+                      </div>
+                      <div className="rounded border bg-gray-50 p-2.5">
+                        <span className="text-gray-500 block">Upcoming Hearings</span>
+                        <strong className="text-sm">
+                          {judgeAnalytics.overview.upcoming_hearings ?? 0}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+
+                  {courtroomsList.length > 0 && (
+                    <div className="text-xs text-gray-700">
+                      <strong>Configured Courtrooms ({courtroomsList.length}):</strong>{" "}
+                      {courtroomsList
+                        .map((r: any) => r.name || r.room_number || r.id)
+                        .join(", ")}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
