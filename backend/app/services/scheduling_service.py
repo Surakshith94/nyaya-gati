@@ -565,16 +565,30 @@ class SchedulingService:
         if rl_selection is not None:
             return rl_selection
 
-        return self._select_best_resources(
-            case_id=case["case_id"],
-            start=slot,
-            duration_minutes=duration_minutes,
-            courtrooms=courtrooms,
-            judges=judges,
-            hearings=hearings,
-            judge_workload=judge_workload,
-            courtroom_workload=courtroom_workload,
-        )
+        best_pair: tuple[Courtroom, User] | None = None
+        best_score: tuple[float, float] | None = None
+
+        for courtroom in courtrooms:
+            for judge in judges:
+                if not self._is_available(
+                    case_id=case["case_id"],
+                    start=slot,
+                    duration_minutes=duration_minutes,
+                    courtroom_id=courtroom.id,
+                    judge_id=judge.id,
+                    hearings=hearings,
+                ):
+                    continue
+
+                score = (
+                    float(judge_workload.get(judge.id, 0)),
+                    float(courtroom_workload.get(courtroom.id, 0)),
+                )
+                if best_score is None or score < best_score:
+                    best_score = score
+                    best_pair = (courtroom, judge)
+
+        return best_pair
 
     def propose_schedule(
         self,
