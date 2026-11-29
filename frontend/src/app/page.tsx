@@ -139,6 +139,7 @@ export default function Home() {
     rejection_reason: "",
   });
   const [showFairness, setShowFairness] = useState(false);
+  const [showScheduler, setShowScheduler] = useState(false);
 
   function computeFairnessRatesFromData(caseList: any[] = cases) {
     if (Array.isArray(caseList) && caseList.length >= 2) {
@@ -4722,7 +4723,12 @@ export default function Home() {
                     </div>
                   )}
                 </form>
+                </div>
+              )}
 
+
+            {showScheduler && (
+              <div className="mt-6 space-y-4">
                 <div className="mt-6 rounded-lg border bg-white p-4 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="font-semibold text-sm">
@@ -5112,11 +5118,10 @@ export default function Home() {
                         .map((r: any) => r.name || r.room_number || r.id)
                         .join(", ")}
                     </div>
-                  )}
+                    )}
+                  </div>
                 </div>
-              </div>
             )}
-
             {/* View Cases */}
             <button
               onClick={loadCases}
@@ -5126,6 +5131,7 @@ export default function Home() {
             </button>
 
             {["ADMIN", "REGISTRAR"].includes(role) && (
+                <>
               <button
                 onClick={() => {
                   const nextOpen = !showFairness;
@@ -5138,6 +5144,20 @@ export default function Home() {
               >
                 Fairness Audit
               </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextOpen = !showScheduler;
+                    setShowScheduler(nextOpen);
+                    if (nextOpen) {
+                      void loadCourtAnalyticsAndRooms();
+                    }
+                  }}
+                  className="ml-3 rounded bg-slate-800 px-5 py-3 text-white"
+                >
+                  Slot Scheduler &amp; Analytics
+                </button>
+              </>
             )}
 
             {showCreateCase && (
