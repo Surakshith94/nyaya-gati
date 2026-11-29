@@ -50,9 +50,18 @@ class CaseDecisionService:
 
         today = date.today()
 
+        effective_filing_date = (
+            case.filing_date
+            or (
+                case.created_at.date()
+                if getattr(case, "created_at", None) is not None
+                else today
+            )
+        )
+
         case_age_days = max(
             0,
-            (today - case.filing_date).days,
+            (today - effective_filing_date).days,
         )
 
         hearings = (
@@ -63,10 +72,14 @@ class CaseDecisionService:
 
         hearing_count = len(hearings)
 
-        if hearings:
-            latest_hearing_date = max(
-                hearing.hearing_date for hearing in hearings
-            )
+        valid_hearing_dates = [
+            hearing.hearing_date
+            for hearing in hearings
+            if hearing.hearing_date is not None
+        ]
+
+        if valid_hearing_dates:
+            latest_hearing_date = max(valid_hearing_dates)
 
             days_since_last_hearing = max(
                 0,
