@@ -302,6 +302,23 @@ export default function Home() {
   const [vulnerabilityResult, setVulnerabilityResult] = useState<any | null>(
     null,
   );
+
+  const [vulnerabilityInput, setVulnerabilityInput] = useState({
+    age_vulnerability: "0.0",
+    disability_vulnerability: "0.0",
+    financial_vulnerability: "0.0",
+    child_or_minor_involved: false,
+    elderly_person_involved: false,
+    urgent_humanitarian_need: false,
+  });
+
+  const [whatIfInput, setWhatIfInput] = useState({
+    current_merit_score: "0.50",
+    current_urgency_score: "0.50",
+    new_merit_score: "0.75",
+    new_urgency_score: "0.75",
+  });
+  const [whatIfResult, setWhatIfResult] = useState<any | null>(null);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const filteredCases = cases.filter((item) => {
@@ -794,6 +811,78 @@ export default function Home() {
 
       setFairnessResult(data);
       setMessage("Fairness audit completed");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function assessVulnerability(event: FormEvent) {
+    event.preventDefault();
+    const token = localStorage.getItem("access_token");
+    if (!token || !selectedCase?.id) return;
+
+    setMessage("Assessing vulnerability indicators...");
+    try {
+      const response = await fetch(
+        `http://localhost:8000/vulnerability/cases/${selectedCase.id}/assess`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            age_vulnerability: Number(vulnerabilityInput.age_vulnerability || 0),
+            disability_vulnerability: Number(vulnerabilityInput.disability_vulnerability || 0),
+            financial_vulnerability: Number(vulnerabilityInput.financial_vulnerability || 0),
+            child_or_minor_involved: Boolean(vulnerabilityInput.child_or_minor_involved),
+            elderly_person_involved: Boolean(vulnerabilityInput.elderly_person_involved),
+            urgent_humanitarian_need: Boolean(vulnerabilityInput.urgent_humanitarian_need),
+          }),
+        },
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        setMessage(data.detail || "Vulnerability assessment failed");
+        return;
+      }
+      setVulnerabilityResult(data);
+      setMessage("Vulnerability assessment completed");
+    } catch {
+      setMessage("Cannot connect to backend");
+    }
+  }
+
+  async function runWhatIfAnalysis(event: FormEvent) {
+    event.preventDefault();
+    const token = localStorage.getItem("access_token");
+    if (!token || !selectedCase?.id) return;
+
+    setMessage("Running what-if priority simulation...");
+    try {
+      const response = await fetch(
+        `http://localhost:8000/what-if/cases/${selectedCase.id}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            current_merit_score: Number(whatIfInput.current_merit_score || 0),
+            current_urgency_score: Number(whatIfInput.current_urgency_score || 0),
+            new_merit_score: Number(whatIfInput.new_merit_score || 0),
+            new_urgency_score: Number(whatIfInput.new_urgency_score || 0),
+          }),
+        },
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        setMessage(data.detail || "What-if simulation failed");
+        return;
+      }
+      setWhatIfResult(data);
+      setMessage("What-if simulation completed");
     } catch {
       setMessage("Cannot connect to backend");
     }
@@ -3144,6 +3233,278 @@ export default function Home() {
                 </button>
               </form>
             )}
+              {selectedCase && (
+                <div className="mt-5 grid gap-5 lg:grid-cols-2">
+                  <form
+                    onSubmit={assessVulnerability}
+                    className="rounded-lg border bg-white p-5 space-y-3"
+                  >
+                    <h3 className="text-lg font-semibold">
+                      Vulnerability Assessment (Module 202)
+                    </h3>
+                    <p className="text-xs text-gray-600">
+                      Evaluate age, disability, financial vulnerability, and
+                      statutory/humanitarian indicators for{" "}
+                      <strong>{selectedCase.case_number}</strong>.
+                    </p>
+
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="block text-xs font-medium">
+                          Age Vulnerability (0–1)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="1"
+                          step="0.05"
+                          value={vulnerabilityInput.age_vulnerability}
+                          onChange={(e) =>
+                            setVulnerabilityInput({
+                              ...vulnerabilityInput,
+                              age_vulnerability: e.target.value,
+                            })
+                          }
+                          className="mt-1 w-full rounded border px-2.5 py-1.5 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium">
+                          Disability Factor (0–1)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="1"
+                          step="0.05"
+                          value={vulnerabilityInput.disability_vulnerability}
+                          onChange={(e) =>
+                            setVulnerabilityInput({
+                              ...vulnerabilityInput,
+                              disability_vulnerability: e.target.value,
+                            })
+                          }
+                          className="mt-1 w-full rounded border px-2.5 py-1.5 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium">
+                          Financial Factor (0–1)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="1"
+                          step="0.05"
+                          value={vulnerabilityInput.financial_vulnerability}
+                          onChange={(e) =>
+                            setVulnerabilityInput({
+                              ...vulnerabilityInput,
+                              financial_vulnerability: e.target.value,
+                            })
+                          }
+                          className="mt-1 w-full rounded border px-2.5 py-1.5 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-4 pt-1 text-xs">
+                      <label className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={vulnerabilityInput.child_or_minor_involved}
+                          onChange={(e) =>
+                            setVulnerabilityInput({
+                              ...vulnerabilityInput,
+                              child_or_minor_involved: e.target.checked,
+                            })
+                          }
+                        />
+                        Child / Minor Involved
+                      </label>
+                      <label className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={vulnerabilityInput.elderly_person_involved}
+                          onChange={(e) =>
+                            setVulnerabilityInput({
+                              ...vulnerabilityInput,
+                              elderly_person_involved: e.target.checked,
+                            })
+                          }
+                        />
+                        Elderly Person Involved
+                      </label>
+                      <label className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={vulnerabilityInput.urgent_humanitarian_need}
+                          onChange={(e) =>
+                            setVulnerabilityInput({
+                              ...vulnerabilityInput,
+                              urgent_humanitarian_need: e.target.checked,
+                            })
+                          }
+                        />
+                        Urgent Humanitarian Need
+                      </label>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="rounded bg-indigo-700 px-4 py-2 text-sm text-white"
+                    >
+                      Assess Vulnerability
+                    </button>
+
+                    {vulnerabilityResult && (
+                      <div className="mt-3 rounded border bg-gray-50 p-3 text-xs space-y-1">
+                        <p>
+                          <strong>Score:</strong>{" "}
+                          {Number(vulnerabilityResult.vulnerability_score ?? 0).toFixed(2)}{" "}
+                          — <strong>Level:</strong>{" "}
+                          {vulnerabilityResult.vulnerability_level || "N/A"}
+                        </p>
+                        <p>
+                          <strong>Human Review Required:</strong>{" "}
+                          {vulnerabilityResult.human_review_required ? "Yes" : "No"}
+                        </p>
+                        {Array.isArray(vulnerabilityResult.indicators) &&
+                          vulnerabilityResult.indicators.length > 0 && (
+                            <p>
+                              <strong>Indicators:</strong>{" "}
+                              {vulnerabilityResult.indicators.join(", ")}
+                            </p>
+                          )}
+                      </div>
+                    )}
+                  </form>
+
+                  <form
+                    onSubmit={runWhatIfAnalysis}
+                    className="rounded-lg border bg-white p-5 space-y-3"
+                  >
+                    <h3 className="text-lg font-semibold">
+                      Interactive What-If Priority Analysis (Module 300)
+                    </h3>
+                    <p className="text-xs text-gray-600">
+                      Simulate hypothetical merit and urgency score changes (0–1)
+                      to preview resulting case priority for{" "}
+                      <strong>{selectedCase.case_number}</strong>.
+                    </p>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-medium">
+                          Current Merit Score (0–1)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="1"
+                          step="0.01"
+                          value={whatIfInput.current_merit_score}
+                          onChange={(e) =>
+                            setWhatIfInput({
+                              ...whatIfInput,
+                              current_merit_score: e.target.value,
+                            })
+                          }
+                          className="mt-1 w-full rounded border px-2.5 py-1.5 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium">
+                          Current Urgency Score (0–1)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="1"
+                          step="0.01"
+                          value={whatIfInput.current_urgency_score}
+                          onChange={(e) =>
+                            setWhatIfInput({
+                              ...whatIfInput,
+                              current_urgency_score: e.target.value,
+                            })
+                          }
+                          className="mt-1 w-full rounded border px-2.5 py-1.5 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium">
+                          Simulated New Merit (0–1)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="1"
+                          step="0.01"
+                          value={whatIfInput.new_merit_score}
+                          onChange={(e) =>
+                            setWhatIfInput({
+                              ...whatIfInput,
+                              new_merit_score: e.target.value,
+                            })
+                          }
+                          className="mt-1 w-full rounded border px-2.5 py-1.5 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium">
+                          Simulated New Urgency (0–1)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="1"
+                          step="0.01"
+                          value={whatIfInput.new_urgency_score}
+                          onChange={(e) =>
+                            setWhatIfInput({
+                              ...whatIfInput,
+                              new_urgency_score: e.target.value,
+                            })
+                          }
+                          className="mt-1 w-full rounded border px-2.5 py-1.5 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="rounded bg-teal-700 px-4 py-2 text-sm text-white"
+                    >
+                      Simulate Priority Impact
+                    </button>
+
+                    {whatIfResult && (
+                      <div className="mt-3 rounded border bg-gray-50 p-3 text-xs space-y-1">
+                        <p>
+                          <strong>Simulated Priority:</strong>{" "}
+                          {typeof whatIfResult.new_priority === "number"
+                            ? whatIfResult.new_priority.toFixed(4)
+                            : String(whatIfResult.new_priority ?? "N/A")}
+                        </p>
+                        {whatIfResult.current_priority !== undefined && (
+                          <p>
+                            <strong>Previous Priority:</strong>{" "}
+                            {typeof whatIfResult.current_priority === "number"
+                              ? whatIfResult.current_priority.toFixed(4)
+                              : String(whatIfResult.current_priority)}
+                          </p>
+                        )}
+                        {whatIfResult.explanation && (
+                          <p>
+                            <strong>Summary:</strong> {whatIfResult.explanation}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </form>
+                </div>
+              )}
             {explanationResult && (
               <div className="mt-5 rounded-lg border bg-white p-5 space-y-5">
                 <div>
