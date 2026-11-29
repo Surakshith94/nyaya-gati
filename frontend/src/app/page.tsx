@@ -13,7 +13,7 @@ const permissions = {
     "View Timeline",
     "View Explanations",
   ],
-  ADMIN: ["Manage Users", "View Audit Logs", "All System Access"],
+  ADMIN: ["View Timeline", "Manage Users", "View Audit Logs", "All System Access"],
   LAWYER: ["View Cases", "View Timeline", "View Explanations"],
   LITIGANT: ["View Cases", "View Timeline"],
 };
