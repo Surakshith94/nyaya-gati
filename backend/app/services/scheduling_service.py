@@ -56,7 +56,7 @@ class SchedulingService:
     def _case_queue(self, db: Session) -> list[dict]:
         cases = (
             db.query(Case)
-            .filter(Case.status == "PENDING")
+            .filter(Case.status.notin_(["REJECTED", "DISPOSED", "CLOSED"]))
             .all()
         )
 
