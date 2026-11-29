@@ -4790,21 +4790,40 @@ export default function Home() {
                   </form>
 
                   {scheduleResult && (
-                    <div className="rounded border bg-gray-50 p-3 text-xs space-y-1">
-                      <p>
-                        <strong>Scheduled:</strong> {scheduleResult.scheduled_cases ?? 0} /{" "}
-                        {scheduleResult.total_cases ?? 0} cases (
-                        <strong>Unscheduled:</strong> {scheduleResult.unscheduled_cases ?? 0})
-                      </p>
-                      {Array.isArray(scheduleResult.assignments) &&
-                        scheduleResult.assignments.length > 0 && (
-                          <p className="text-gray-600">
-                            Top slot: {scheduleResult.assignments[0].case_number || "Case"} —{" "}
-                            {scheduleResult.assignments[0].scheduled_start || "Pending slot"}
+                      <div className="rounded border bg-gray-50 p-3 text-xs space-y-2">
+                        <p>
+                          <strong>Scheduled:</strong> {scheduleResult.scheduled_cases ?? 0} /{" "}
+                          {scheduleResult.total_cases ?? 0} cases (
+                          <strong>Unscheduled:</strong> {scheduleResult.unscheduled_cases ?? 0})
+                        </p>
+                        {Array.isArray(scheduleResult.assignments) &&
+                        scheduleResult.assignments.length > 0 ? (
+                          <div className="max-h-48 overflow-y-auto divide-y rounded border bg-white">
+                            {scheduleResult.assignments.map((slot: any, idx: number) => (
+                              <div
+                                key={slot.case_id || slot.case_number || idx}
+                                className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5"
+                              >
+                                <span className="font-medium text-gray-900">
+                                  #{idx + 1} · {slot.case_number || slot.case_id || "Case"}
+                                </span>
+                                <span className="text-gray-600">
+                                  {slot.scheduled_start || slot.start_time || "Slot assigned"}
+                                  {slot.courtroom_name || slot.courtroom_id
+                                    ? ` · ${slot.courtroom_name || slot.courtroom_id}`
+                                    : ""}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-amber-700">
+                            No slots could be assigned for the selected window (check active judges,
+                            courtroom availability, or weekday dates).
                           </p>
                         )}
-                    </div>
-                  )}
+                      </div>
+                    )}
 
                   {judgeAnalytics?.overview && (
                     <div className="grid gap-2 sm:grid-cols-4 text-xs">
