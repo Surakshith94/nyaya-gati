@@ -1,0 +1,1053 @@
+NYAYA-GATI PROJECT HANDOFF
+==========================
+
+Purpose
+-------
+NYAYA-GATI is an explainable AI-assisted judicial case-management and decision-support
+system. It combines a FastAPI/PostgreSQL backend, a Next.js frontend, and Python ML
+components for:
+
+- case, petition, hearing, courtroom, document, user, and notification management;
+- merit scoring and combined case prioritization;
+- timeline and disposal-date prediction;
+- early-warning assessment;
+- workflow recommendations and ranked queues;
+- hearing scheduling proposals;
+- what-if score analysis;
+- vulnerability assessment;
+- demographic fairness checks;
+- frivolous/abusive-case classification with human-review requirements;
+- audit logging and role-based access control.
+
+Important: decision-support outputs are not final judicial decisions. Several APIs
+explicitly require human review, and service logic should be presented as assistance
+or recommendations rather than authoritative rulings.
+
+
+Repository Structure
+--------------------
+
+/
+README.md                 Empty README placeholder.
+startcmd.txt              Backend start command.
+.env.example              Environment variable template.
+.env                      Local environment file; excluded by Git. Do not copy into
+                          prompts or handoff files.
+.gitignore                Excludes virtualenvs, caches, build output, uploads, storage,
+                          raw/processed datasets, and model artifacts.
+alembic.ini               Alembic configuration.
+docker-compose.yml        PostgreSQL 16 development service.
+pytest.ini                Python test discovery for backend/tests, ml/tests, and tests/.
+
+backend/
+app/main.py               FastAPI application assembly and CORS configuration.
+app/api/                 Route modules, roughly one per feature.
+app/auth/                JWT creation/decoding, password hashing, dependencies, and RBAC.
+app/db/                  SQLAlchemy engine/session settings and DB dependencies.
+app/models/              SQLAlchemy/PostgreSQL ORM entities.
+app/schemas/             Pydantic request/response models and enums.
+app/services/            Business logic, ML integration, workflow, and database operations.
+alembic/env.py            Alembic runtime configuration.
+alembic/versions/         Incremental database migrations.
+tests/                    Backend API and service tests.
+
+frontend/
+src/app/layout.tsx        Root Next.js layout and Geist fonts.
+src/app/page.tsx          Large client-side application/page component containing
+                          authentication, role screens, API calls, forms, and UI state.
+src/app/globals.css       Global/Tailwind-related styles.
+package.json              Next.js 16, React 19, TypeScript 5, Tailwind tooling.
+package-lock.json         NPM lockfile.
+next.config.ts            Next.js cacheComponents, partialPrefetching, and Turbopack CSS.
+tsconfig.json             Strict TypeScript, bundler resolution, React JSX, no emit.
+AGENTS.md                 Repository-specific Next.js/VS Code agent instructions.
+Public/build directories  node_modules, .next, and build output are local/ignored.
+
+ml/
+datasets/                 Data catalog, loading, validation, and sources.
+features/                 Feature construction and temporal/lifecycle/split utilities.
+ingestion/                Dataset ingestion, CSV and normalization abstractions.
+preprocessing/            Dataset-specific processors, including XKDR processing.
+schemas/                  Data record schema definitions.
+training/                 Reusable model construction/training/evaluation functions.
+scheduling/               Tabular Q-learning implementation and scheduling state/action classes.
+models/                   Persisted model artifacts.
+tests/                    ML feature, split, baseline, lifecycle, scheduling, and model tests.
+
+scripts/
+data/                     XKDR data audit, build, profile, split, validate scripts.
+ml/                       Dataset preparation, annotation, leakage audit, training,
+                          evaluation, and model-comparison scripts.
+
+data/
+raw/README.md             Rules for untouched approved raw datasets.
+external/README.md        External-source dataset guidance.
+processed/README.md       Guidance for processed data.
+synthetic/README.md       Guidance for synthetic data.
+Current local data is largely ignored by Git as configured.
+
+tests/
+Additional top-level test area discovered by pytest.
+
+docker/
+Deployment/container support files.
+
+uploads/
+Runtime upload directory. It is excluded from Git.
+
+
+Runtime Architecture
+--------------------
+
+Browser/Next.js
+  |
+  | JSON/HTTP on http://localhost:8000
+  v
+FastAPI application
+  |
+  |- Pydantic validation and RBAC
+  |- SQLAlchemy services
+  |- persisted joblib/pickle ML artifacts
+  |- filesystem document uploads
+  v
+PostgreSQL database
+
+The frontend is currently mostly a monolithic client component in
+frontend/src/app/page.tsx. It uses browser localStorage for access_token,
+directly calls the FastAPI server, and maintains role-specific state and UI sections
+inside that component. There is no established typed API client or environment-based
+API base URL in the frontend; API URLs are currently hard-coded to localhost:8000.
+
+The backend exposes the FastAPI app in backend.app.main:app. CORS is configured for
+http://localhost:3000, all methods, and all headers. The app health endpoint is:
+
+GET /health -> {"status":"ok","service":"nyaya-gati-api","version":"0.1.0"}
+
+
+Setup and Running
+-----------------
+
+Database:
+docker compose up -d
+This starts PostgreSQL 16 as nyaya-gati-postgres on port 5432.
+Container database name: nyaya_gati
+Container user: nyaya
+Container password is development-only and appears in docker-compose.yml.
+Data volume: nyaya_gati_postgres_data
+
+Backend (from repository root):
+source .venv/Scripts/activate is present in startcmd.txt, but on Windows PowerShell
+the normal activation command is typically .venv/Scripts/Activate.ps1.
+uvicorn backend.app.main:app --reload
+
+Backend alternative:
+uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
+
+Frontend:
+cd frontend
+npm install
+npm run dev
+
+The frontend defaults to Next.js port 3000.
+No backend Docker service is defined; docker-compose.yml only starts PostgreSQL.
+
+Alembic migrations:
+alembic upgrade head
+The environment loads SQLAlchemy metadata and settings from .env.
+
+Tests:
+pytest
+or:
+pytest backend/tests
+pytest ml/tests
+pytest tests
+
+Frontend:
+npm run build
+npm run lint
+
+
+Environment Configuration
+-------------------------
+
+The backend Settings class requires:
+- DATABASE_URL
+- JWT_SECRET
+- JWT_ALGORITHM, default HS256
+- ACCESS_TOKEN_EXPIRE_MINUTES, default 30
+
+.env.example also lists:
+- JWT_REFRESH_SECRET, although the current jwt.py implementation creates only
+  access tokens and does not visibly implement refresh token issuance/validation.
+- CORS_ORIGINS, although main.py currently hard-codes a localhost CORS origin.
+- UPLOAD_DIR and MODEL_DIR, although current services use uploads/ and direct
+  ml/models/ paths rather than consistently reading these settings.
+- REDIS_URL, although no Redis integration is apparent in the backend source.
+
+The database setting uses:
+postgresql+psycopg2://...localhost:5432/nyaya_gati
+
+Keep real .env credentials private. The repository ignores .env.
+
+
+Database and Migrations
+-----------------------
+
+The application uses SQLAlchemy DeclarativeBase with PostgreSQL UUID columns.
+Primary keys are generally UUID values generated with uuid4.
+Database timestamps use SQLAlchemy DateTime/DateTime(timezone=True).
+
+Core entities:
+
+users
+- id UUID primary key
+- username unique and indexed
+- password_hash
+- role string
+- is_active boolean
+- created_at
+
+cases
+- id UUID primary key
+- case_number unique and indexed
+- title
+- case_type
+- category
+- description
+- filing_date
+- status, default PENDING
+- litigant_id -> users.id
+- created_at and updated_at
+
+petitions
+- id UUID primary key
+- case_id -> cases.id
+- petition_number unique and indexed
+- petition_type
+- title
+- description
+- legal_provisions
+- legal_grounds
+- legal_precedents
+- factual_statement
+- supporting_documents
+- affected_people_count
+- public_service_impact
+- public_safety_impact
+- public_resource_environment_impact
+- status, default SUBMITTED
+- rejection_reason
+- resubmission_count, default 0
+- created_at and updated_at
+
+hearings
+- id UUID primary key
+- case_id -> cases.id
+- hearing_date
+- scheduled_start
+- duration_minutes, default 30
+- courtroom_id -> courtrooms.id
+- judge_id -> users.id
+- hearing_type
+- status, default SCHEDULED
+- outcome
+- notes
+- created_at
+
+courtrooms
+- name
+- court_name
+- capacity
+- status
+- created_at
+
+documents
+- id UUID primary key
+- case_id -> cases.id
+- filename
+- document_type
+- content_type
+- file_path
+- extracted_text
+- extraction_status
+- created_at
+- updated_at
+
+timeline_predictions
+- id UUID primary key
+- case_id -> cases.id
+- snapshot_date
+- predicted_total_duration_days
+- predicted_remaining_duration_days
+- estimated_disposal_date
+- confidence interval lower/upper values
+- confidence_level
+- disposal-date lower/upper values
+- model_name
+- model_version
+- created_at
+
+merit_scores
+- id UUID primary key
+- case_id -> cases.id
+- legal_relevance
+- factual_clarity
+- urgency
+- public_interest
+- procedural_completeness
+- merit_score
+- decision
+- created_at
+
+case_prioritizations
+- id UUID primary key
+- case_id -> cases.id
+- merit_score
+- urgency_score
+- merit_decision
+- urgency_priority
+- final_priority
+- created_at
+
+case_explanations
+- id UUID primary key
+- case_id -> cases.id
+- merit_score
+- urgency_score
+- final_priority
+- summary
+- created_at
+
+audit_logs
+- id UUID primary key
+- user_id
+- action
+- entity_type
+- entity_id string
+- details
+- created_at
+
+notifications
+- id UUID primary key
+- user_id -> users.id, cascade
+- case_id -> cases.id, cascade
+- notification_type
+- title
+- message
+- is_read
+- created_at
+
+Migrations
+----------
+The backend/alembic/versions directory contains migrations for users, cases,
+petitions, petition merit fields and resubmission count, hearings and hearing
+scheduling fields, courtrooms, documents, merit scores, timeline predictions,
+confidence fields, case prioritizations, case explanations, notifications,
+audit logs, litigant/case linkage, and case foreign keys. Alembic revision ordering
+is determined by each migration file's revision/down_revision fields, not by filenames.
+
+
+Authentication and Authorization
+--------------------------------
+
+Password hashing:
+- pwdlib PasswordHash.recommended()
+- hash_password() and verify_password()
+
+Login:
+POST /auth/login
+Body: {"username":"...", "password":"..."}
+Success: {"access_token":"<JWT>","token_type":"bearer"}
+
+The access JWT stores sub=user UUID and role, plus exp. It is signed with JWT_SECRET
+using JWT_ALGORITHM (HS256 default).
+Bearer auth is required for protected endpoints.
+GET /auth/me returns id, username, role, is_active.
+
+RBAC roles:
+- ADMIN
+- JUDGE
+- LAWYER
+- LITIGANT
+- CLERK
+- REGISTRAR
+
+Permissions:
+- VIEW_CASES
+- CREATE_CASE
+- UPDATE_CASE
+- SCORE_CASE
+- VIEW_TIMELINE
+- VIEW_EXPLANATION
+- MANAGE_USERS
+- VIEW_AUDIT_LOGS
+
+Role mappings:
+ADMIN: all Permission enum values.
+JUDGE: view cases, score cases, view timeline, view explanations, view audit logs.
+LAWYER: view cases, view timeline, view explanations.
+LITIGANT: view cases, view timeline.
+CLERK: view/create/update cases, view timeline.
+REGISTRAR: view/create/update cases, score cases, view timeline/explanations/audit logs.
+
+Permissions are dependency-injected into endpoints. require_permission performs
+lookup by the authenticated user's role. In several API modules, the permission
+dependency is named require_permission(Permission.X).
+
+Login and user case operations can create audit records. Notifications use the
+authenticated user's ID.
+
+
+Backend API Map
+---------------
+
+Authentication
+POST /auth/login
+GET  /auth/me
+
+Users
+POST /users/
+GET  /users/
+Both require MANAGE_USERS.
+
+Cases
+POST /cases/
+GET  /cases/{case_id}
+GET  /cases/
+PUT  /cases/{case_id}
+GET  /cases/{case_id}/history
+Uses CREATE_CASE, VIEW_CASES, and UPDATE_CASE permissions.
+
+Courtrooms
+POST /courtrooms/
+GET  /courtrooms/
+GET  /courtrooms/{courtroom_id}
+PUT  /courtrooms/{courtroom_id}
+
+Hearings
+POST /hearings/
+GET  /hearings/case/{case_id}
+GET  /hearings/{hearing_id}
+PUT  /hearings/{hearing_id}
+Creation/update require UPDATE_CASE. Reads require VIEW_CASES.
+
+Petitions
+POST /petitions/
+GET  /petitions/case/{case_id}
+POST /petitions/intake
+GET  /petitions/{petition_id}
+PUT  /petitions/{petition_id}
+POST /petitions/{petition_id}/resubmit
+
+The intake flow:
+1. Validates/loads the case.
+2. Creates the petition with legal and public-impact fields.
+3. Computes hearing count, days since latest hearing, and case age.
+4. Extracts petition merit inputs.
+5. Calculates pre-merit urgency.
+6. Generates prioritization.
+7. Creates the case prioritization record.
+8. Updates petition status to APPROVED or REJECTED according to final priority.
+9. Creates notifications and commits/audits as applicable.
+Resubmission increments resubmission_count and changes status back to SUBMITTED.
+
+Documents
+POST /documents
+GET  /documents/{document_id}
+GET  /documents/case/{case_id}
+POST /documents/upload
+POST /documents/{document_id}/extract
+
+Upload writes to uploads/<uuid>_<original filename>. Document metadata is stored in
+PostgreSQL. Text extraction currently supports text/plain and .txt files only.
+The document API is less consistently permission-protected than the core case APIs.
+
+Merit
+POST /merit/score
+POST /merit/cases/{case_id}/score
+
+Urgency
+POST /urgency/score
+
+Prioritization
+POST /prioritization/score
+POST /prioritization/cases/{case_id}/score
+GET  /prioritization/cases/{case_id}/latest
+
+Timeline
+POST /timeline/predict
+GET  /timeline/cases/{case_id}/history
+GET  /timeline/predictions/{prediction_id}
+
+Explanations
+POST /explanation/score
+POST /explanation/cases/{case_id}/score
+GET  /explanation/cases/{case_id}/decision
+
+Fairness
+POST /fairness/audit
+POST /fairness/demographic-breakdown
+
+Early Warning
+GET /early-warning/cases/{case_id}
+
+What-if
+POST /what-if/cases/{case_id}
+
+Workflow
+GET /workflow/cases/{case_id}
+GET /workflow/queue
+
+Scheduling
+POST /scheduling/propose
+
+Notifications
+GET  /notifications/
+GET  /notifications/unread-count
+PUT  /notifications/{notification_id}/read
+PUT  /notifications/read-all
+
+Audit Logs
+GET /audit-logs/
+
+Vulnerability
+POST /vulnerability/cases/{case_id}/assess
+
+Frivolous/Abusive Case Detection
+GET /frivolous/cases/{case_id}/assessment?model=<model_name>
+Default model: xgboost_leakage_safe
+Exposed alternative leak-safe models:
+- logistic_regression_leakage_safe
+- svm_leakage_safe
+- random_forest_leakage_safe
+- legal_bert
+The API masks explicit target terms before ML inference. It always marks
+human_oversight_required=True and must not be used for adverse action alone.
+
+Judge Dashboard
+GET /dashboard/judge
+
+Lawyer Dashboard
+GET /dashboard/lawyer
+
+Litigant Dashboard
+GET /dashboard/litigant
+
+
+Pydantic and Core Schemas
+-------------------------
+
+MeritScoreRequest:
+legal_relevance [0,1]
+factual_clarity [0,1]
+urgency [0,1]
+public_interest [0,1]
+procedural_completeness [0,1]
+
+UrgencyScoreRequest:
+merit_score [0,1]
+case_age_days >= 0
+days_since_last_hearing >= 0
+hearing_count >= 0
+predicted_remaining_days >= 0
+
+CasePrioritizationRequest:
+petition/legal merit fields and:
+case_age_days
+days_since_last_hearing
+hearing_count
+predicted_remaining_days
+
+TimelinePredictionRequest:
+case_id
+case_type
+case_category
+case_nature
+case_age_days
+hearing_count_so_far
+days_since_last_hearing
+has_hearings
+snapshot_date
+
+VulnerabilityAssessmentRequest:
+age_vulnerability 0..1
+disability_vulnerability 0..1
+financial_vulnerability 0..1
+child_or_minor_involved bool
+elderly_person_involved bool
+urgent_humanitarian_need bool
+
+SchedulingProposalRequest:
+start_date
+days
+duration_minutes
+
+Fairness inputs:
+protected_positive_rate and reference_positive_rate for disparate impact, or
+demographic group sample_count/positive_count entries for a breakdown.
+Disparate impact below 0.80 raises an alert.
+
+
+Scoring and Decision Logic
+--------------------------
+
+Merit
+Merit score is a weighted sum:
+- legal_relevance 0.30
+- factual_clarity 0.20
+- urgency 0.20
+- public_interest 0.15
+- procedural_completeness 0.15
+
+Thresholds:
+- >= 0.75: HIGH_MERIT
+- >= 0.50: MODERATE_MERIT
+- otherwise LOW_MERIT
+
+Urgency
+Urgency score combines:
+- merit score 25%
+- case age 20%
+- hearing delay 25%
+- inverse hearing frequency 10%
+- predicted remaining duration 20%
+
+Subscores:
+- case_age_score = min(case_age_days / 1825, 1)
+- hearing_delay_score = min(days_since_last_hearing / 180, 1)
+- hearing_frequency_score = max(0, 1 - min(hearing_count / 20, 1))
+- remaining_score = min(predicted_remaining_days / 365, 1)
+
+Priority thresholds:
+- >= 0.75 CRITICAL
+- >= 0.50 HIGH
+- >= 0.25 MODERATE
+- otherwise LOW
+
+Final prioritization:
+- CRITICAL if urgency is CRITICAL
+- HIGH if urgency is HIGH or merit decision is HIGH_MERIT
+- MODERATE if urgency is MODERATE
+- otherwise LOW
+
+Petition-derived merit and pre-merit urgency:
+Petition intake derives merit inputs from text/content and public-impact fields.
+Pre-merit urgency uses case age, delay since latest hearing, hearing count, and
+timeline-predicted remaining duration. Review petition_merit_input_service.py,
+pre_merit_urgency_service.py, and petition intake logic before changing formulas.
+
+Early Warning
+Warnings trigger for:
+- case age >= 730 days
+- predicted remaining duration >= 180 days
+- days since last hearing >= 60
+- hearing count >= 10
+
+Risk:
+- HIGH: 3 or more warnings
+- MEDIUM: 1-2 warnings
+- LOW: zero warnings
+
+Workflow
+Final priority CRITICAL or risk HIGH:
+- schedule hearing if delay >= 60
+- expedite review if remaining duration >= 180
+- otherwise immediate review
+
+Priority HIGH or risk MEDIUM:
+- schedule hearing if delay >= 30
+- otherwise priority review
+
+Aged case fallback: AGED_CASE_REVIEW after 730 days.
+No-hearing fallback: INITIAL_HEARING_REVIEW.
+Otherwise: ROUTINE_REVIEW.
+
+Queue rank score:
+urgency_score * 0.40
++ merit_score * 0.25
++ priority weight * 0.20
++ risk weight * 0.15
+
+Priority weights: CRITICAL 1.00, HIGH 0.75, MODERATE 0.50, LOW 0.25.
+Risk weights: HIGH 1.00, MEDIUM 0.50, LOW 0.00.
+
+What-if
+Current/new combined score = merit*0.5 + urgency*0.5.
+New priority: HIGH >=0.75, MEDIUM >=0.50, otherwise LOW.
+
+Vulnerability
+Weighted score:
+- age vulnerability 20%
+- disability vulnerability 20%
+- financial vulnerability 15%
+- child/minor bool 15%
+- elderly bool 15%
+- humanitarian need 15%
+
+Levels: HIGH >=0.75, MODERATE >=0.40, otherwise LOW.
+Human review is required only for HIGH in the current implementation.
+
+Fairness
+Disparate impact = protected positive rate / reference positive rate.
+Alert if disparate impact < 0.80.
+Demographic mode validates at least two groups and positive counts within samples.
+
+Explanation
+The explanation service reports weighted merit factors and combines them with the
+urgency result. Case-decision explanations retrieve latest prioritization/timeline,
+early-warning warnings, workflow action, and timeline feature importances.
+
+
+Timeline ML
+-----------
+
+Production backend currently loads:
+ml/models/ncltm_timeline_gb_absolute_error.joblib
+
+The Pipeline is a preprocessor plus gradient-boosting-style regressor, with features:
+- case_type
+- case_category
+- case_nature
+- case_age_days
+- hearing_count_so_far
+- days_since_last_hearing
+- has_hearings
+
+Prediction logic:
+1. Build a one-row pandas DataFrame.
+2. Predict total case duration.
+3. Clamp total duration to zero or above.
+4. Remaining duration = max(predicted total duration - case age, 0).
+5. Add a fixed empirical confidence interval radius of 41.475338587415095 days.
+6. Confidence level is 0.90.
+7. Estimated disposal date = snapshot date + rounded remaining duration.
+8. Lower/upper disposal dates use rounded remaining-duration plus/minus the radius.
+9. Create or return a textual summary.
+
+The service persists TimelinePrediction records when POST /timeline/predict is used.
+History is ordered by snapshot_date and created_at.
+
+ML training features include much broader rich/lifecycle/remaining-duration models,
+many baseline alternatives, strict/temporal splits, XKDR snapshots, and bucket
+classifiers. The persisted artifact directory contains:
+- BHC and NCLTM timeline baselines
+- gradient boosting absolute/huber/squared-error variants
+- lifecycle/remaining/rich/two-stage-related artifacts
+- bucket classifiers
+- hearing-delay logistic and random forest models
+- classification and scheduling artifacts
+
+Not every artifact is used by FastAPI. The authoritative code uses the named absolute-
+error file for timeline prediction and XGBoostInferenceService for the default
+frivolous-case model.
+
+
+Frivolous/Abusive-Case ML
+-------------------------
+
+The default XGBoost pipeline is trained with:
+- TF-IDF, lowercase
+- unicode stripping
+- (1,2) ngrams
+- min_df 2, max_df 0.95
+- sublinear TF
+- maximum 50,000 features
+- XGBClassifier 300 estimators, depth 4, learning rate 0.05,
+  subsample 0.9, colsample_bytree 0.8
+
+Before prediction, explicit target terms are masked with LEGAL_TARGET_TERM.
+Classification thresholds:
+- >= 0.80 HIGH_RISK
+- >= 0.50 REVIEW_REQUIRED
+- otherwise LOW_RISK
+
+available_models includes xgboost_leakage_safe plus logistic, SVM, random forest,
+and legal-bert routing. This is a review aid with mandatory human oversight.
+
+
+Scheduling ML and Constraints
+-----------------------------
+
+SchedulingState includes:
+- priority
+- case age
+- predicted remaining duration
+- hearing count
+- judge workload
+- courtroom workload
+- slot index
+
+SchedulingAction includes:
+- slot index
+- judge index
+- courtroom index
+
+QLearningScheduler:
+- tabular Q-table stored in ml/models/scheduling/q_learning_scheduler.pkl
+- configurable learning, discount, exploration, decay, and random seed
+- continuous values are converted to semantic buckets
+- service loads RL only if the artifact exists and learned_state_count is nonzero
+- invalid/missing/empty models fallback to deterministic scheduling
+
+The environment reward is:
+priority_reward = priority / (1 + slot_index)
+- projected workload / 1000
+
+Hard constraints in SchedulingService:
+- no overlap in the same case
+- no overlap in the same courtroom
+- no overlap for the same judge
+- cancelled hearings are ignored
+- proposed times are limited by configured start/end hours
+- RL is never allowed to bypass constraints
+
+Scheduling proposals are only proposals: they do not automatically create Hearing
+records in the current implementation.
+
+
+ML Data and Training Layout
+---------------------------
+
+ml/datasets/data_catalog.py currently defines court_cases as a placeholder definition
+whose source, license, and raw/processed paths are TO_BE_CONFIGURED.
+
+data/raw/README.md rules:
+- never edit raw data
+- preserve original structure
+- record source and collection metadata
+- do not commit restricted/licensed datasets
+- store transformations under data/processed
+- never label synthetic data as real-world
+
+ML scripts cover:
+- XKDR snapshots/audits
+- temporal and strict timeline splits
+- bucket classifier/lifecycle/remaining-duration models
+- hearing-delay datasets and models
+- frivolous-case label building and leakage checks
+- comparative model evaluation
+- XGBoost, logistic, SVM, and random forest baselines
+- LegalBERT classification
+
+The scripts directory contains exploratory/evaluation scripts, not a single packaged
+training pipeline CLI. Many scripts read fixed relative paths and may require a
+repository-root working directory.
+
+
+Frontend
+--------
+
+The Next.js frontend is centered on one "use client" Home component. It uses:
+- useState for login, role, permissions, users, cases, hearings, petitions,
+  dashboards, timeline, explanations, fairness, prioritization, merit, workflow,
+  notifications, and other UI sections
+- useEffect to restore an access token and fetch /auth/me
+- localStorage access_token
+- direct fetch calls to http://localhost:8000
+- extensive any[] and any state types
+
+Visible permissions object mirrors frontend role capability labels. It should not
+be treated as security; backend RBAC remains authoritative.
+
+Major frontend behaviors:
+- login calls /auth/login
+- restores /auth/me
+- loads and searches cases
+- creates/updates cases and hearings
+- creates/updates/resubmits petitions
+- loads user management and audit logs
+- calls fairness, merit, prioritization, timeline, and explanation endpoints
+- loads workflow queue and role dashboards
+- loads early warning and notifications
+- stores only the access token, not a refresh token
+- no fetch request in page.tsx includes a configurable API base URL
+
+There are no separate route folders beyond src/app/page.tsx and layout.tsx in the
+current source listing. UI should be assumed to be one large monolith until refactored.
+
+
+Testing
+-------
+
+pytest.ini discovers:
+- backend/tests
+- ml/tests
+- tests
+
+Backend test areas include:
+- auth/RBAC
+- users
+- cases
+- petitions
+- hearings
+- documents
+- timeline
+- merit
+- prioritization
+- urgency
+- pre-merit urgency
+- early warning
+- fairness
+- explanations
+- audit logs
+
+ML test areas include:
+- ingestion and normalization
+- timeline features/splits/lifecycle/remaining models
+- baselines and bucket classifiers
+- gradient boosting
+- scheduling
+- XKDR hearing snapshots
+
+Backend db fixtures use the configured SessionLocal and real PostgreSQL, rather than
+an isolated SQLite fixture. Tests that use db_session/create database rows require a
+working database and migrated schema.
+
+Run the smallest relevant test selector before broad suites.
+
+
+Dependencies and Tooling
+------------------------
+
+Backend Python dependencies are implied rather than listed in a root requirements
+file/pyproject in the current repository. Installed environment .venv indicates:
+- FastAPI
+- Uvicorn
+- SQLAlchemy
+- Alembic
+- PostgreSQL psycopg2
+- Pydantic and pydantic-settings
+- PyJWT
+- pwdlib
+- pandas
+- NumPy
+- scikit-learn
+- joblib
+- XGBoost
+- PyArrow
+- pytest
+- possibly Torch, Transformers, and Hugging Face tooling for LegalBERT
+
+No requirements.txt or Python package manifest is present at repository root.
+Dependency setup should be documented or a manifest added before reproducible setup.
+
+Frontend dependencies:
+- next ^16.4.6
+- react ^19.3.1
+- react-dom ^19.3.1
+- TypeScript ^5
+- ESLint 9 and eslint-config-next
+- Tailwind CSS tooling
+
+The package scripts are dev, build, start, and lint.
+
+
+Git and Local State
+-------------------
+.gitignore protects generated and sensitive/local directories.
+At handoff creation time, frontend/package.json and frontend/package-lock.json had
+local modifications and startcmd.txt was untracked. The full git status should be
+checked again before committing or branch work.
+
+Do not revert or overwrite existing uncommitted changes.
+
+
+Known Caveats and Incomplete Areas
+----------------------------------
+
+1. README.md is empty.
+2. No root Python dependency manifest exists.
+3. The frontend API URLs are hard-coded to localhost:8000.
+4. CORS is hard-coded to localhost:3000 despite CORS_ORIGINS being listed in env.
+5. JWT_REFRESH_SECRET is in env example but refresh-token code is not implemented.
+6. UPLOAD_DIR and MODEL_DIR exist in env example but direct filesystem paths are used.
+7. REDIS_URL is listed but no Redis integration is visible.
+8. No backend service is included in docker-compose.yml.
+9. The frontend page is one large client component with many any types.
+10. Backend tests depend on PostgreSQL and may need migrations/seeding.
+11. document extraction only supports plain text.
+12. documents API does not consistently mirror the RBAC coverage in all route modules.
+13. Scheduling proposes assignments but does not persist the proposed hearings.
+14. Frivolous-case classification is model-assisted and requires human review.
+15. ML confidence intervals use a fixed radius rather than model-calibrated quantiles.
+16. Several business formulas are hand-coded and should be considered prototype logic.
+17. CaseDecisionService assumes filing_date exists when computing case age.
+18. Dataset catalog/source/license fields are placeholders.
+19. Many ML scripts use fixed relative paths and not a unified command interface.
+20. Not every persisted ML artifact is wired into FastAPI inference.
+21. Raw/processed datasets and some generated model artifacts are ignored and may not
+    exist in another clone unless regenerated or supplied.
+22. Audit and notification side effects are sometimes created and sometimes not.
+23. Database migration history should be verified with alembic history/heads before
+    applying to a new environment.
+24. Security-sensitive rules need a fresh review before production: no open redirect or
+    SSRF is currently apparent, but RBAC coverage and auth behavior should be verified
+    route by route.
+
+
+Recommended First Files to Read for Changes
+-------------------------------------------
+
+Backend startup:
+- backend/app/main.py
+- backend/app/db/session.py
+- backend/app/auth/permissions.py
+- backend/app/auth/dependencies.py
+
+Database:
+- backend/app/models/
+- backend/alembic/versions/
+- backend/alembic/env.py
+
+Cases and workflows:
+- backend/app/api/cases.py
+- backend/app/api/petitions.py
+- backend/app/services/case_decision_service.py
+- backend/app/services/workflow_service.py
+- backend/app/services/petition_service.py
+
+Scoring:
+- merit_service.py
+- urgency_service.py
+- prioritization_service.py
+- explanation_service.py
+
+Timeline:
+- backend/app/services/timeline_service.py
+- backend/app/api/timeline.py
+- ml/training/timeline_gradient_boosting.py
+- ml/features/timeline_training_data.py
+
+Scheduling:
+- backend/app/services/scheduling_service.py
+- ml/scheduling/environment.py
+- ml/scheduling/q_learning.py
+
+Frivolous detection:
+- backend/app/services/frivolous_case_service.py
+- backend/app/services/xgboost_inference_service.py
+- scripts/ml/train_leakage_safe_xgboost.py
+
+Frontend:
+- frontend/src/app/page.tsx
+- frontend/src/app/layout.tsx
+- frontend/package.json
+
+
+Change-Safety Notes
+-------------------
+
+- Add Alembic migrations for ORM schema changes; do not edit existing migrations for
+  databases that may already have applied them.
+- Preserve UUID and Pydantic response shapes because the frontend reads object fields
+  dynamically and is not backed by generated API types.
+- Keep backend RBAC enforcement separate from frontend permission presentation.
+- Keep ML inference failure behavior explicit; missing joblib artifacts currently raise
+  FileNotFoundError during service initialization or prediction setup.
+- Keep deterministic fallback for scheduling, and do not bypass resource constraints.
+- If changing scoring formulas, update services, Pydantic explanations, tests, and UI
+  labels together.
+- Add or update tests beside backend/tests and ml/tests.
+- Never commit .env, uploaded documents, restricted data, or secrets.
+- Treat unfairness/fairness, vulnerability, and frivolous-case outputs as sensitive
+  decision-support features requiring governance and human oversight.

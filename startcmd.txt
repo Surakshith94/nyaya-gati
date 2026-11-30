@@ -1,0 +1,4 @@
+uvicorn backend.app.main:app --reload
+
+source .venv/Scripts/activate
+uvicorn backend.app.main:app --reload

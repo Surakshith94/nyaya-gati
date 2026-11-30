@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import CommandNodeCanvas from "@/components/CommandNodeCanvas";
+import BangaloreCommandDashboard from "@/components/BangaloreCommandDashboard";
 import CommandHeader from "@/components/CommandHeader";
 import WorkflowQueuePanel from "@/components/WorkflowQueuePanel";
 import {
@@ -1842,21 +1842,27 @@ export default function Home() {
   if (role) {
     if (useCommandMap) {
       return (
-        <CommandNodeCanvas
+        <BangaloreCommandDashboard
           role={role}
           username={username}
           cases={cases}
-          petitionsCount={petitions.length}
-          queueCount={workflowQueue.length}
+          petitions={petitions}
+          workflowQueue={workflowQueue}
+          unreadNotifications={unreadNotifications}
+          judgeAnalytics={judgeAnalytics}
+          earlyWarning={earlyWarning}
           onSelectCase={(c) => {
             setSelectedCase(c);
             setUseCommandMap(false);
           }}
-          onOpenFullDashboard={() => setUseCommandMap(false)}
-          onQuickAction={() => {
-            setShowPriorityQueue(true);
-            setUseCommandMap(false);
+          onNavigateSection={(section) => {
+            if (section === "prioritization") setShowPriorityQueue(true);
+            if (section === "scheduling") setShowScheduler(true);
+            if (section === "fairness") setShowFairness(true);
+            if (section === "explain") setShowExplanationForm(true);
           }}
+          onOpenFullDesk={() => setUseCommandMap(false)}
+          onLogout={logout}
         />
       );
     }
