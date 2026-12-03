@@ -9,3 +9,4 @@ python-dotenv
 PyJWT
 pydantic-settings
 psycopg[binary]
+narwhals

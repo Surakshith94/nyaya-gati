@@ -12,21 +12,43 @@ import {
   mapCourtDomainLabel,
 } from "@/lib/indianFormat";
 
+interface DashboardRecord {
+  [key: string]: unknown;
+  id?: string | number | null;
+  status?: string | null;
+  case_type?: string | null;
+  case_title?: string | null;
+  title?: string | null;
+  petition_title?: string | null;
+  subject?: string | null;
+  petitioner?: string | null;
+  respondent?: string | null;
+  priority_score?: number | string | null;
+  adjournments?: number | string | null;
+  case_id?: string | number | null;
+  score?: number | string | null;
+  claim_amount?: number | string | null;
+  next_hearing_date?: string | Date | null;
+  created_at?: string | Date | null;
+  summary?: string | null;
+  insight?: string | null;
+}
+
 interface BangaloreCommandDashboardProps {
   role: string | null;
   username?: string;
-  cases: any[];
-  petitions: any[];
-  workflowQueue: any[];
-  notifications?: any[];
+  cases: DashboardRecord[];
+  petitions: DashboardRecord[];
+  workflowQueue: DashboardRecord[];
+  notifications?: DashboardRecord[];
   unreadNotifications?: number;
-  judgeAnalytics?: any | null;
-  earlyWarning?: any | null;
-  fairnessResult?: any | null;
-  timelineResult?: any | null;
-  scheduleResult?: any | null;
-  explanationResult?: any | null;
-  onSelectCase?: (c: any) => void;
+  judgeAnalytics?: DashboardRecord | null;
+  earlyWarning?: DashboardRecord | null;
+  fairnessResult?: DashboardRecord | null;
+  timelineResult?: DashboardRecord | null;
+  scheduleResult?: DashboardRecord | null;
+  explanationResult?: DashboardRecord | null;
+  onSelectCase?: (c: DashboardRecord) => void;
   onNavigateSection?: (section: string) => void;
   onLoadCaseDetails?: (caseId: string) => Promise<void> | void;
   onLoadWorkflowQueue?: () => Promise<void> | void;
@@ -70,7 +92,6 @@ export default function BangaloreCommandDashboard({
   scheduleResult,
   explanationResult,
   onSelectCase,
-  onNavigateSection,
   onLoadCaseDetails,
   onLoadWorkflowQueue,
   onLoadCourtAnalytics,
@@ -112,7 +133,10 @@ export default function BangaloreCommandDashboard({
     return () => window.removeEventListener("keydown", handleSearchShortcut);
   }, []);
 
-  const realCases = Array.isArray(cases) ? cases : [];
+  const realCases = useMemo(
+    () => (Array.isArray(cases) ? cases : []),
+    [cases]
+  );
   const hasRealCases = realCases.length > 0;
 
   const activeCaseId =
@@ -229,8 +253,10 @@ export default function BangaloreCommandDashboard({
     try {
       if (fn) await fn();
       setStatusNote(`${label} completed at ${formatIndianDateTimeIST(new Date())}.`);
-    } catch (err: any) {
-      setStatusNote(err?.message || `${label} encountered an issue.`);
+    } catch (err: unknown) {
+      setStatusNote(
+        err instanceof Error ? err.message : `${label} encountered an issue.`
+      );
     } finally {
       setBusyAction("");
     }
@@ -351,7 +377,6 @@ export default function BangaloreCommandDashboard({
           </nav>
         </div>
 
-        {/* Bottom-Left High Court Card with Seamless Edge Fade */}
         <div className="mt-4 rounded-2xl overflow-hidden border border-slate-800/80 bg-[#090f1b]">
           <div className="relative h-28 w-full overflow-hidden">
             {!imgMissing.bhc && (
@@ -393,9 +418,7 @@ export default function BangaloreCommandDashboard({
         </div>
       </aside>
 
-      {/* Main Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar with Blended Architectural Silhouette */}
         <header className="command-header relative h-16 border-b border-slate-800/75 bg-[#060a14]/90 px-6 flex items-center justify-between gap-4 overflow-hidden">
           {!imgMissing.bhc && (
             <img
@@ -629,7 +652,7 @@ export default function BangaloreCommandDashboard({
 
               {activeNav === "prioritization" && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                  {(workflowQueue || []).slice(0, 6).map((item: any, idx: number) => (
+                  {(workflowQueue || []).slice(0, 6).map((item: DashboardRecord, idx: number) => (
                     <div
                       key={item.id ?? idx}
                       className="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-1"

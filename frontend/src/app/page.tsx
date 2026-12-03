@@ -469,7 +469,7 @@ export default function Home() {
     setMessage("Loading cases...");
 
     try {
-      const response = await fetch("http://localhost:8000/cases/", {
+      const response = await fetch("http://localhost:8000/cases/?limit=5000", {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -481,8 +481,15 @@ export default function Home() {
       }
 
       const data = await response.json();
+      const rows = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.items)
+          ? data.items
+          : Array.isArray(data?.cases)
+            ? data.cases
+            : [];
 
-      setCases(data);
+      setCases(rows);
       setSelectedCase(null);
       setCaseHistory(null);
       setMessage("");
@@ -1838,6 +1845,11 @@ export default function Home() {
     setCaseHistory(null);
     setMessage("");
   }
+
+  useEffect(() => {
+    if (!role || cases.length > 0) return;
+    void loadCases();
+  }, [role, cases.length]);
 
   if (role) {
     if (useCommandMap) {
