@@ -11,3 +11,6 @@ pydantic-settings
 psycopg[binary]
 narwhals
 joblib
+pandas
+torch
+transformers
