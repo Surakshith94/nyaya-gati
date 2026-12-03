@@ -10,3 +10,4 @@ PyJWT
 pydantic-settings
 psycopg[binary]
 narwhals
+joblib
