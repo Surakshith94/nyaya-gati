@@ -46,22 +46,33 @@ class LegalBertService:
             "attention_mask_mean",
         )
 
+        self.device = None
+        self.tokenizer = None
+        self.model = None
+        self._loaded = False
+
+    def _ensure_loaded(self):
+        if self._loaded:
+            return
+        import torch
+        from transformers import AutoModel, AutoTokenizer
+
+        self._torch = torch
         self.device = torch.device(
             "cuda" if torch.cuda.is_available() else "cpu"
         )
-
         self.tokenizer = AutoTokenizer.from_pretrained(
             self.checkpoint
         )
-
         self.model = AutoModel.from_pretrained(
             self.checkpoint
         )
-
         self.model.to(self.device)
         self.model.eval()
+        self._loaded = True
 
     def _embed(self, text: str):
+        self._ensure_loaded()
         encoded = self.tokenizer(
             [text],
             padding=True,
@@ -75,7 +86,7 @@ class LegalBertService:
             for key, value in encoded.items()
         }
 
-        with torch.no_grad():
+        with self._torch.no_grad():
             outputs = self.model(**encoded)
 
         hidden_states = outputs.last_hidden_state
