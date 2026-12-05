@@ -12,7 +12,7 @@ from backend.app.schemas.courtroom import (
     CourtroomResponse,
     CourtroomUpdateRequest,
 )
-from backend.app.schemas.rbac import Permission
+from backend.app.schemas.rbac import Permission, UserRole, normalize_role
 
 router = APIRouter(prefix="/courtrooms", tags=["Courtrooms"])
 
@@ -58,6 +58,8 @@ def list_courtrooms(
         require_permission(Permission.VIEW_CASES)
     ),
 ):
+    if normalize_role(current_user.role) in {UserRole.LAWYER, UserRole.LITIGANT}:
+        raise HTTPException(status_code=403, detail="Courtroom access denied")
     return (
         db.query(Courtroom)
         .order_by(Courtroom.name.asc())
@@ -76,6 +78,8 @@ def get_courtroom(
         require_permission(Permission.VIEW_CASES)
     ),
 ):
+    if normalize_role(current_user.role) in {UserRole.LAWYER, UserRole.LITIGANT}:
+        raise HTTPException(status_code=403, detail="Courtroom access denied")
     courtroom = db.get(Courtroom, courtroom_id)
 
     if courtroom is None:

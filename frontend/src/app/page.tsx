@@ -413,7 +413,9 @@ export default function Home() {
   useEffect(() => {
     if (!role) return;
 
-    loadWorkflowQueue();
+    if (!["LAWYER", "LITIGANT"].includes(role)) {
+      loadWorkflowQueue();
+    }
     loadDashboardData();
     loadNotifications();
   }, [role]);
@@ -450,8 +452,17 @@ export default function Home() {
         },
       });
 
+      if (!meResponse.ok) {
+        localStorage.removeItem("access_token");
+        setMessage("Unable to resolve the signed-in account");
+        return;
+      }
+
       const meData = await meResponse.json();
 
+      setDashboardData(null);
+      setLawyerDashboard(null);
+      setLitigantDashboard(null);
       setRole(meData.role);
       setMessage("Login successful");
     } catch {
@@ -1493,6 +1504,34 @@ export default function Home() {
       setCaseDocuments([]);
     }
   }
+
+  async function uploadCaseDocument(caseId: string, file: File) {
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+      throw new Error("Please sign in again before uploading a document.");
+    }
+
+    const formData = new FormData();
+    formData.append("case_id", caseId);
+    formData.append("document_type", "CASE_DOCUMENT");
+    formData.append("file", file);
+
+    const response = await fetch("http://localhost:8000/documents/upload", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Document upload failed");
+    }
+
+    setCaseDocuments((current) => [
+      data,
+      ...current.filter((document) => document.id !== data.id),
+    ]);
+  }
   async function loadPetitionDetails(petitionId: string) {
     const token = localStorage.getItem("access_token");
 
@@ -1841,6 +1880,10 @@ export default function Home() {
     setUsername("");
     setPassword("");
     setCases([]);
+    setDashboardData(null);
+    setLawyerDashboard(null);
+    setLitigantDashboard(null);
+    setCaseDocuments([]);
     setSelectedCase(null);
     setCaseHistory(null);
     setMessage("");
@@ -1860,6 +1903,8 @@ export default function Home() {
           cases={cases}
           petitions={petitions}
           workflowQueue={workflowQueue}
+          roleDashboard={dashboardData}
+          caseDocuments={caseDocuments}
           unreadNotifications={unreadNotifications}
           judgeAnalytics={judgeAnalytics}
           earlyWarning={earlyWarning}
@@ -1874,6 +1919,8 @@ export default function Home() {
             if (section === "explain") setShowExplanationForm(true);
           }}
           onOpenFullDesk={() => setUseCommandMap(false)}
+          onLoadCaseDocuments={loadCaseDocuments}
+          onUploadCaseDocument={uploadCaseDocument}
           onLogout={logout}
         />
       );
@@ -4297,6 +4344,8 @@ export default function Home() {
                   >
                     <option value="CLERK">CLERK</option>
                     <option value="JUDGE">JUDGE</option>
+                    <option value="LAWYER">LAWYER</option>
+                    <option value="LITIGANT">LITIGANT</option>
                     <option value="REGISTRAR">REGISTRAR</option>
                     <option value="ADMIN">ADMIN</option>
                   </select>

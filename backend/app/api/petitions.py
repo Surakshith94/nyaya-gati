@@ -5,6 +5,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from backend.app.auth.case_access import require_accessible_case
 from backend.app.auth.permissions import require_permission
 from backend.app.db.session import get_db
 from backend.app.models.case import Case
@@ -99,6 +100,7 @@ def list_case_petitions(
         require_permission(Permission.VIEW_CASES)
     ),
 ):
+    require_accessible_case(db, case_id, current_user)
     return petition_service.list_petitions_for_case(
         db=db,
         case_id=case_id,
@@ -117,13 +119,7 @@ def intake_petition(
         require_permission(Permission.CREATE_CASE)
     ),
 ):
-    case = db.get(Case, request.case_id)
-
-    if case is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Case not found",
-        )
+    case = require_accessible_case(db, request.case_id, current_user)
 
     petition = petition_service.create_petition(
         db=db,
@@ -288,6 +284,7 @@ def get_petition(
             detail="Petition not found",
         )
 
+    require_accessible_case(db, petition.case_id, current_user)
     return petition
 
 
@@ -314,6 +311,7 @@ def update_petition(
             detail="Petition not found",
         )
 
+    require_accessible_case(db, petition.case_id, current_user)
     updated_petition = petition_service.update_petition(
         db=db,
         petition=petition,
@@ -373,6 +371,7 @@ def resubmit_petition(
             detail="Petition not found",
         )
 
+    require_accessible_case(db, petition.case_id, current_user)
     try:
         updated_petition = petition_service.resubmit_petition(
             db=db,

@@ -338,3 +338,40 @@ def test_upload_document(tmp_path):
 
     finally:
         delete_test_data(user_id, case_id)
+
+
+def test_litigant_cannot_access_case_documents():
+    db = SessionLocal()
+    litigant = User(
+        username=f"document-litigant-{uuid.uuid4()}",
+        password_hash=hash_password("Test@12345"),
+        role=UserRole.LITIGANT.value,
+        is_active=True,
+    )
+    db.add(litigant)
+    db.flush()
+    case = Case(
+        case_number=f"DOC-LITIGANT-{uuid.uuid4()}",
+        title="Litigant document restriction",
+        case_type="CIVIL",
+        status="PENDING",
+        litigant_id=litigant.id,
+    )
+    db.add(case)
+    db.commit()
+    litigant_id = litigant.id
+    case_id = case.id
+    db.close()
+
+    try:
+        token = create_access_token(
+            user_id=str(litigant_id),
+            role=UserRole.LITIGANT.value,
+        )
+        response = client.get(
+            f"/documents/case/{case_id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 403
+    finally:
+        delete_test_data(litigant_id, case_id)

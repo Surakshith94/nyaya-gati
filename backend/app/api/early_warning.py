@@ -4,9 +4,9 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from backend.app.auth.case_access import require_accessible_case
 from backend.app.auth.permissions import require_permission
 from backend.app.db.dependencies import get_db
-from backend.app.models.case import Case
 from backend.app.models.hearing import Hearing
 from backend.app.models.timeline_prediction import TimelinePrediction
 from backend.app.models.user import User
@@ -30,13 +30,7 @@ def assess_case_early_warning(
         require_permission(Permission.VIEW_TIMELINE)
     ),
 ):
-    case = db.get(Case, case_id)
-
-    if case is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Case not found",
-        )
+    case = require_accessible_case(db, case_id, current_user)
 
     today = date.today()
 

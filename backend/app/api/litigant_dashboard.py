@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from backend.app.auth.permissions import require_permission
 from backend.app.db.session import get_db
 from backend.app.models.user import User
-from backend.app.schemas.rbac import Permission, UserRole
+from backend.app.schemas.rbac import Permission, UserRole, normalize_role
 from backend.app.schemas.litigant_dashboard import LitigantDashboardResponse
 from backend.app.services.litigant_dashboard_service import LitigantDashboardService
 
@@ -27,7 +27,7 @@ def get_litigant_dashboard(
         require_permission(Permission.VIEW_CASES)
     ),
 ):
-    if current_user.role != UserRole.LITIGANT:
+    if normalize_role(current_user.role) != UserRole.LITIGANT:
         raise HTTPException(
             status_code=403,
             detail="Litigant role required",

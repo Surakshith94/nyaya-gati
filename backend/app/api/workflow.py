@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
+from backend.app.auth.case_access import require_accessible_case
 from backend.app.auth.permissions import require_permission
 from backend.app.db.dependencies import get_db
 from backend.app.models.case import Case
@@ -12,7 +13,7 @@ from backend.app.models.hearing import Hearing
 from backend.app.models.prioritization import CasePrioritization
 from backend.app.models.timeline_prediction import TimelinePrediction
 from backend.app.models.user import User
-from backend.app.schemas.rbac import Permission
+from backend.app.schemas.rbac import Permission, UserRole, normalize_role
 from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.case_decision_service import CaseDecisionService
 from backend.app.services.early_warning_service import EarlyWarningService
@@ -38,13 +39,7 @@ def get_workflow_recommendation(
         require_permission(Permission.VIEW_TIMELINE)
     ),
 ):
-    case = db.get(Case, case_id)
-
-    if case is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Case not found",
-        )
+    case = require_accessible_case(db, case_id, current_user)
 
     try:
         decision = case_decision_service.get_case_decision(
@@ -90,6 +85,16 @@ def get_workflow_queue(
         require_permission(Permission.VIEW_TIMELINE)
     ),
 ):
+    if normalize_role(current_user.role) not in {
+        UserRole.JUDGE,
+        UserRole.ADMIN,
+        UserRole.REGISTRAR,
+    }:
+        raise HTTPException(
+            status_code=403,
+            detail="Judicial cause-list access required",
+        )
+
     cases = (
         db.query(Case)
         .filter(Case.status == "PENDING")

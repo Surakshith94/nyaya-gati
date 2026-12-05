@@ -3,9 +3,9 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from backend.app.auth.case_access import require_accessible_case
 from backend.app.auth.permissions import require_permission
 from backend.app.db.dependencies import get_db
-from backend.app.models.case import Case
 from backend.app.models.timeline_prediction import TimelinePrediction
 from backend.app.models.user import User
 from backend.app.schemas.rbac import Permission
@@ -40,13 +40,7 @@ def predict_timeline(
         require_permission(Permission.VIEW_TIMELINE)
     ),
 ):
-    case = db.get(Case, request.case_id)
-
-    if case is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Case not found",
-        )
+    require_accessible_case(db, request.case_id, current_user)
 
     prediction = timeline_service.predict(
         case_type=request.case_type,
@@ -120,13 +114,7 @@ def get_timeline_history(
         require_permission(Permission.VIEW_TIMELINE)
     ),
 ):
-    case = db.get(Case, case_id)
-
-    if case is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Case not found",
-        )
+    require_accessible_case(db, case_id, current_user)
 
     predictions = (
         db.query(TimelinePrediction)
@@ -217,6 +205,8 @@ def get_timeline_prediction(
             status_code=404,
             detail="Timeline prediction not found",
         )
+
+    require_accessible_case(db, prediction.case_id, current_user)
 
     timeline_summary = timeline_service.build_summary(
         remaining_duration=(

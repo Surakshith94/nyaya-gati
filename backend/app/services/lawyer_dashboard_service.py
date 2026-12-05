@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from uuid import UUID
 
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
@@ -13,10 +14,10 @@ class LawyerDashboardService:
     def __init__(self):
         self.case_decision_service = CaseDecisionService()
 
-    def get_dashboard(self, db: Session) -> dict:
+    def get_dashboard(self, db: Session, lawyer_id: UUID) -> dict:
         cases = (
             db.query(Case)
-            .filter(Case.status == "PENDING")
+            .filter(Case.lawyer_id == lawyer_id)
             .all()
         )
 
@@ -111,6 +112,7 @@ class LawyerDashboardService:
         hearings = (
             db.query(Hearing)
             .filter(
+                Hearing.case_id.in_([case.id for case in cases]),
                 Hearing.hearing_date >= today,
                 Hearing.status != "CANCELLED",
             )

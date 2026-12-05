@@ -153,6 +153,45 @@ def test_auth_me_returns_current_user():
     finally:
         delete_test_user(user_id)
 
+
+def test_auth_me_normalizes_lawyer_role_alias():
+    user_id, username = create_test_user("ADVOCATE")
+
+    try:
+        token = create_access_token(
+            user_id=str(user_id),
+            role="ADVOCATE",
+        )
+        response = client.get(
+            "/auth/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["username"] == username
+        assert response.json()["role"] == "LAWYER"
+    finally:
+        delete_test_user(user_id)
+
+
+def test_lawyer_cannot_access_judge_dashboard():
+    user_id, _ = create_test_user("ADVOCATE")
+
+    try:
+        token = create_access_token(
+            user_id=str(user_id),
+            role="ADVOCATE",
+        )
+        response = client.get(
+            "/dashboard/judge",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+        assert response.status_code == 403
+    finally:
+        delete_test_user(user_id)
+
+
 def test_admin_can_list_users():
     admin_id, admin_username = create_test_user("ADMIN")
     clerk_id, clerk_username = create_test_user("CLERK")

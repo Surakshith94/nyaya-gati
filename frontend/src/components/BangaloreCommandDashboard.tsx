@@ -25,13 +25,22 @@ interface DashboardRecord {
   respondent?: string | null;
   priority_score?: number | string | null;
   adjournments?: number | string | null;
+  predicted_remaining_days?: number | string | null;
+  predicted_remaining_duration_days?: number | string | null;
+  confidence_interval_lower_days?: number | string | null;
+  confidence_interval_upper_days?: number | string | null;
   case_id?: string | number | null;
   score?: number | string | null;
   claim_amount?: number | string | null;
   next_hearing_date?: string | Date | null;
+  hearing_date?: string | Date | null;
+  scheduled_start?: string | Date | null;
+  estimated_disposal_date?: string | Date | null;
   created_at?: string | Date | null;
   summary?: string | null;
   insight?: string | null;
+  filename?: string | null;
+  document_type?: string | null;
 }
 
 interface BangaloreCommandDashboardProps {
@@ -40,6 +49,12 @@ interface BangaloreCommandDashboardProps {
   cases: DashboardRecord[];
   petitions: DashboardRecord[];
   workflowQueue: DashboardRecord[];
+  roleDashboard?: {
+    overview?: DashboardRecord;
+    cases?: DashboardRecord[];
+    upcoming_hearings?: DashboardRecord[];
+  } | null;
+  caseDocuments?: DashboardRecord[];
   notifications?: DashboardRecord[];
   unreadNotifications?: number;
   judgeAnalytics?: DashboardRecord | null;
@@ -51,6 +66,8 @@ interface BangaloreCommandDashboardProps {
   onSelectCase?: (c: DashboardRecord) => void;
   onNavigateSection?: (section: string) => void;
   onLoadCaseDetails?: (caseId: string) => Promise<void> | void;
+  onLoadCaseDocuments?: (caseId: string) => Promise<void> | void;
+  onUploadCaseDocument?: (caseId: string, file: File) => Promise<void>;
   onLoadWorkflowQueue?: () => Promise<void> | void;
   onLoadCourtAnalytics?: () => Promise<void> | void;
   onLoadEarlyWarning?: (caseId: string) => Promise<void> | void;
@@ -77,12 +94,50 @@ const NAV_ITEMS = [
   { id: "settings", label: "Settings", icon: "⚙" },
 ];
 
+// Role-based allowed navigation tabs & capabilities for Nyaya-Gati
+const ROLE_ALLOWED_TABS: Record<string, string[]> = {
+  lawyer: [
+    "dashboard",
+    "intelligence",
+    "timeline",
+    "scheduling",
+    "explain",
+    "documents",
+  ],
+  litigant: [
+    "dashboard",
+    "timeline",
+    "case-status",
+    "hearings",
+  ],
+};
+
+const ROLE_PORTAL_META: Record<
+  string,
+  { badge: string; title: string; subtitle: string; allowedHint: string }
+> = {
+  lawyer: {
+    badge: "ADVOCATE / COUNSEL WORKSPACE",
+    title: "Counsel & Cause-List Portal",
+    subtitle: "Focused on assigned cases, hearing dates, timeline estimates, and filing/brief prep.",
+    allowedHint: "Limited to Counsel Case & Hearing options",
+  },
+  litigant: {
+    badge: "LITIGANT CASE TRACKER",
+    title: "Litigant Case & Hearing Portal",
+    subtitle: "Simplified view of your case status, upcoming hearing schedule, and expected disposal timeline.",
+    allowedHint: "Limited to Case Status, Hearings & Timeline",
+  },
+};
+
 export default function BangaloreCommandDashboard({
   role,
   username,
   cases,
   petitions,
   workflowQueue,
+  roleDashboard,
+  caseDocuments = [],
   notifications = [],
   unreadNotifications = 3,
   judgeAnalytics,
@@ -93,6 +148,8 @@ export default function BangaloreCommandDashboard({
   explanationResult,
   onSelectCase,
   onLoadCaseDetails,
+  onLoadCaseDocuments,
+  onUploadCaseDocument,
   onLoadWorkflowQueue,
   onLoadCourtAnalytics,
   onLoadEarlyWarning,
@@ -105,6 +162,22 @@ export default function BangaloreCommandDashboard({
   onLogout,
 }: BangaloreCommandDashboardProps) {
   const router = useRouter();
+  const rawRole = String(role || "").trim().toLowerCase();
+  const normalizedRole =
+    rawRole.includes("lawyer") || rawRole.includes("advocate") || rawRole.includes("counsel")
+      ? "lawyer"
+      : rawRole.includes("litigant") || rawRole.includes("petitioner") || rawRole.includes("respondent")
+        ? "litigant"
+        : rawRole;
+  const isCommandRole = ["judge", "admin", "clerk", "registrar"].includes(normalizedRole);
+  const rolePortalMeta = ROLE_PORTAL_META[normalizedRole] ?? null;
+
+  const visibleNavItems = useMemo(() => {
+    if (isCommandRole) return NAV_ITEMS;
+    const allowedTabsForRole = ROLE_ALLOWED_TABS[normalizedRole] ?? [];
+    return NAV_ITEMS.filter((item) => allowedTabsForRole.includes(item.id));
+  }, [isCommandRole, normalizedRole]);
+
   const [activeNav, setActiveNav] = useState<string>("dashboard");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [benchFilter, setBenchFilter] = useState<string>("Bangalore High Court");
@@ -113,6 +186,9 @@ export default function BangaloreCommandDashboard({
   const [selectedNodeKey, setSelectedNodeKey] = useState<string>("center");
   const [selectedCaseId, setSelectedCaseId] = useState<string>("");
   const [busyAction, setBusyAction] = useState<string>("");
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentBusy, setDocumentBusy] = useState(false);
+  const [documentStatus, setDocumentStatus] = useState("");
   const [statusNote, setStatusNote] = useState<string>("");
   const [graphScale, setGraphScale] = useState<number>(1);
   const [imgMissing, setImgMissing] = useState<Record<string, boolean>>({});
@@ -313,6 +389,279 @@ export default function BangaloreCommandDashboard({
       .map((part) => part[0]?.toUpperCase())
       .join("") || "SK";
 
+  if (rolePortalMeta) {
+    const dashboardCasesById = new Map(
+      (roleDashboard?.cases ?? []).map((item) => [
+        String(item.case_id ?? item.id ?? ""),
+        item,
+      ]),
+    );
+    const portalCases = realCases.length
+      ? realCases.map((item) => ({
+          ...item,
+          ...dashboardCasesById.get(String(item.id ?? "")),
+        }))
+      : roleDashboard?.cases ?? [];
+    const portalHearings = roleDashboard?.upcoming_hearings ?? [];
+    const portalNavItems =
+      normalizedRole === "lawyer"
+        ? [
+            { id: "dashboard", label: "Assigned Cases" },
+            { id: "intelligence", label: "Case Intelligence" },
+            { id: "timeline", label: "Timeline" },
+            { id: "scheduling", label: "Hearing Schedule" },
+            { id: "explain", label: "Explain AI" },
+            { id: "documents", label: "Documents & Brief Prep" },
+          ]
+        : [
+            { id: "dashboard", label: "My Cases" },
+            { id: "case-status", label: "Case Status" },
+            { id: "hearings", label: "Upcoming Hearings" },
+            { id: "timeline", label: "Timeline" },
+          ];
+
+    return (
+      <div className="min-h-screen w-full bg-[#04070e] text-slate-100 flex">
+        <aside className="w-60 shrink-0 border-r border-slate-800 bg-[#060912] p-4">
+          <div className="mb-6">
+            <div className="text-lg font-bold text-amber-100">Nyaya-Gati</div>
+            <div className="mt-1 text-[10px] uppercase tracking-wider text-amber-300">
+              {rolePortalMeta.badge}
+            </div>
+          </div>
+          <nav className="space-y-1">
+            {portalNavItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (["intelligence", "timeline", "explain"].includes(item.id)) {
+                    router.push(`/command/${item.id}`);
+                  } else {
+                    setActiveNav(item.id);
+                  }
+                }}
+                className={`w-full rounded-lg px-3 py-2 text-left text-xs ${
+                  activeNav === item.id
+                    ? "border border-amber-400/40 bg-amber-500/15 text-amber-200"
+                    : "text-slate-300 hover:bg-slate-900"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+          <button
+            type="button"
+            onClick={() => onLogout?.()}
+            className="mt-8 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300"
+          >
+            Sign out
+          </button>
+        </aside>
+
+        <main className="min-w-0 flex-1 p-5 sm:p-8">
+          <header className="mb-6 rounded-xl border border-amber-400/25 bg-[#0a1324] p-4">
+            <div className="text-xs font-semibold text-amber-300">{rolePortalMeta.title}</div>
+            <p className="mt-1 text-xs text-slate-400">{rolePortalMeta.subtitle}</p>
+            <div className="mt-3 text-xs text-slate-300">
+              Signed in as {username || "User"} · {role}
+            </div>
+          </header>
+
+          {(activeNav === "dashboard" || activeNav === "case-status") && (
+            <section>
+              <h1 className="mb-3 text-lg font-semibold">
+                {normalizedRole === "lawyer" ? "Assigned cases" : "Your cases"}
+              </h1>
+              <p className="mb-3 text-xs text-slate-400">
+                {portalCases.length} tracked cases · {portalHearings.length} upcoming hearings
+              </p>
+              {portalCases.length === 0 ? (
+                <p className="rounded-lg border border-slate-800 p-4 text-sm text-slate-400">
+                  No cases are currently assigned to this account.
+                </p>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {portalCases.map((item, index) => {
+                    const id = String(item.case_id ?? item.id ?? "");
+                    const hearing = portalHearings.find(
+                      (entry) => String(entry.case_id ?? "") === id,
+                    );
+                    return (
+                      <article
+                        key={id || index}
+                        className="rounded-xl border border-slate-800 bg-[#0a111f] p-4"
+                      >
+                        <div className="text-xs text-cyan-300">
+                          {item.case_number != null
+                            ? String(item.case_number)
+                            : formatCNR(id)}
+                        </div>
+                        <h2 className="mt-1 font-semibold">
+                          {getReadableCaseName(item, "Case details")}
+                        </h2>
+                        <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-400">
+                          <span>Status: {String(item.status ?? item.final_priority ?? "Pending")}</span>
+                          <span>
+                            Next hearing: {hearing
+                              ? formatIndianDate(hearing.hearing_date)
+                              : formatIndianDate(item.next_hearing_date)}
+                          </span>
+                          {normalizedRole === "lawyer" && item.risk_level != null && (
+                            <span>Delay signal: {String(item.risk_level)}</span>
+                          )}
+                          {item.estimated_disposal_date != null && (
+                            <span>
+                              Estimated disposal: {formatIndianDate(item.estimated_disposal_date)}
+                            </span>
+                          )}
+                          {(item.predicted_remaining_days != null ||
+                            item.predicted_remaining_duration_days != null) && (
+                            <span>
+                              Estimated remaining: {String(
+                                item.predicted_remaining_days ??
+                                  item.predicted_remaining_duration_days,
+                              )} days
+                            </span>
+                          )}
+                          {(item.confidence_interval_lower_days != null ||
+                            item.confidence_interval_upper_days != null) && (
+                            <span>
+                              Estimate range: {String(item.confidence_interval_lower_days ?? "—")}–
+                              {String(item.confidence_interval_upper_days ?? "—")} days
+                            </span>
+                          )}
+                        </div>
+                        {normalizedRole === "lawyer" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCaseId(id);
+                              setActiveNav("documents");
+                              if (id) void onLoadCaseDocuments?.(id);
+                            }}
+                            className="mt-3 rounded-lg border border-amber-400/40 px-3 py-1.5 text-xs text-amber-200"
+                          >
+                            Prepare documents
+                          </button>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {(activeNav === "hearings" || activeNav === "scheduling") && (
+            <section>
+              <h1 className="mb-3 text-lg font-semibold">Upcoming hearings</h1>
+              {portalHearings.length === 0 ? (
+                <p className="rounded-lg border border-slate-800 p-4 text-sm text-slate-400">
+                  No upcoming hearings are listed for your cases.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {portalHearings.map((hearing, index) => (
+                    <article
+                      key={String(hearing.hearing_id ?? hearing.id ?? index)}
+                      className="rounded-lg border border-slate-800 bg-[#0a111f] p-3 text-sm"
+                    >
+                      <div className="font-medium">
+                        {hearing.case_number != null ? String(hearing.case_number) : "Case"}
+                      </div>
+                      <div className="mt-1 text-xs text-slate-400">
+                        {formatIndianDate(hearing.hearing_date)}
+                        {hearing.scheduled_start
+                          ? ` · ${formatIndianDateTimeIST(hearing.scheduled_start)}`
+                          : ""}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeNav === "documents" && normalizedRole === "lawyer" && (
+            <section>
+              <h1 className="mb-3 text-lg font-semibold">Documents & brief preparation</h1>
+              <div className="mb-4 flex flex-wrap items-center gap-3">
+                <input
+                  type="file"
+                  aria-label="Choose a case document"
+                  onChange={(event) =>
+                    setDocumentFile(event.target.files?.[0] ?? null)
+                  }
+                  className="max-w-full text-xs text-slate-300"
+                />
+                <button
+                  type="button"
+                  disabled={!selectedCaseId || !documentFile || documentBusy}
+                  onClick={async () => {
+                    if (!selectedCaseId || !documentFile || !onUploadCaseDocument) {
+                      setDocumentStatus("Choose an assigned case and a file first.");
+                      return;
+                    }
+                    setDocumentBusy(true);
+                    setDocumentStatus("");
+                    try {
+                      await onUploadCaseDocument(selectedCaseId, documentFile);
+                      setDocumentFile(null);
+                      setDocumentStatus("Document uploaded.");
+                    } catch (error: unknown) {
+                      setDocumentStatus(
+                        error instanceof Error ? error.message : "Document upload failed.",
+                      );
+                    } finally {
+                      setDocumentBusy(false);
+                    }
+                  }}
+                  className="rounded-lg border border-amber-400/40 px-3 py-1.5 text-xs text-amber-200 disabled:opacity-50"
+                >
+                  {documentBusy ? "Uploading..." : "Upload to selected case"}
+                </button>
+                {documentStatus && (
+                  <span role="status" className="text-xs text-slate-300">
+                    {documentStatus}
+                  </span>
+                )}
+              </div>
+              {caseDocuments.length === 0 ? (
+                <p className="rounded-lg border border-slate-800 p-4 text-sm text-slate-400">
+                  Select an assigned case and choose “Prepare documents” to view its documents.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {caseDocuments.map((document, index) => (
+                    <li
+                      key={String(document.id ?? index)}
+                      className="rounded-lg border border-slate-800 bg-[#0a111f] p-3 text-sm"
+                    >
+                      {String(document.filename ?? document.document_type ?? "Case document")}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </main>
+      </div>
+    );
+  }
+
+  if (!isCommandRole) {
+    return (
+      <main className="min-h-screen bg-[#04070e] p-8 text-slate-100">
+        <p role="alert">This account does not have access to a portal.</p>
+        <button type="button" onClick={() => onLogout?.()} className="mt-4 underline">
+          Sign out
+        </button>
+      </main>
+    );
+  }
+
   return (
     <div className="command-dashboard min-h-screen w-full text-slate-100 flex">
       {/* Left Navigation Sidebar */}
@@ -349,7 +698,7 @@ export default function BangaloreCommandDashboard({
           </div>
 
           <nav className="space-y-0.5">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const isActive = activeNav === item.id;
               return (
                 <button
@@ -494,6 +843,7 @@ export default function BangaloreCommandDashboard({
 
         {/* Dashboard Body */}
         <main className="command-main flex-1 p-5 space-y-4 max-w-[1640px] w-full mx-auto">
+
           {(busyAction || statusNote) && (
             <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2 flex items-center justify-between text-xs text-amber-200">
               <span>{busyAction ? `Working: ${busyAction}...` : statusNote}</span>

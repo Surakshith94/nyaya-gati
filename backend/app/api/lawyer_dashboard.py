@@ -5,7 +5,7 @@ from backend.app.auth.permissions import require_permission
 from backend.app.db.dependencies import get_db
 from backend.app.models.user import User
 from backend.app.schemas.lawyer_dashboard import LawyerDashboardResponse
-from backend.app.schemas.rbac import Permission, UserRole
+from backend.app.schemas.rbac import Permission, UserRole, normalize_role
 from backend.app.services.lawyer_dashboard_service import (
     LawyerDashboardService,
 )
@@ -29,7 +29,7 @@ def get_lawyer_dashboard(
         require_permission(Permission.VIEW_CASES)
     ),
 ):
-    if current_user.role != UserRole.LAWYER.value:
+    if normalize_role(current_user.role) != UserRole.LAWYER:
         from fastapi import HTTPException
 
         raise HTTPException(
@@ -37,4 +37,7 @@ def get_lawyer_dashboard(
             detail="Lawyer dashboard access required",
         )
 
-    return lawyer_dashboard_service.get_dashboard(db=db)
+    return lawyer_dashboard_service.get_dashboard(
+        db=db,
+        lawyer_id=current_user.id,
+    )

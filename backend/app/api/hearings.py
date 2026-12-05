@@ -2,6 +2,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from backend.app.auth.case_access import require_accessible_case
 from backend.app.auth.permissions import require_permission
 from backend.app.db.session import get_db
 from backend.app.models.hearing import Hearing
@@ -90,6 +91,7 @@ def list_case_hearings(
         require_permission(Permission.VIEW_CASES)
     ),
 ):
+    require_accessible_case(db, case_id, current_user)
     return hearing_service.list_hearings_for_case(
         db=db,
         case_id=case_id,
@@ -118,6 +120,7 @@ def get_hearing(
             detail="Hearing not found",
         )
 
+    require_accessible_case(db, hearing.case_id, current_user)
     return hearing
 
 
@@ -144,6 +147,7 @@ def update_hearing(
             detail="Hearing not found",
         )
 
+    require_accessible_case(db, hearing.case_id, current_user)
     try:
         updated_hearing = hearing_service.update_hearing(
             db=db,

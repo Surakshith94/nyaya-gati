@@ -13,6 +13,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from backend.app.db.session import get_db
+from backend.app.auth.case_access import require_accessible_case
 from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.notification_service import NotificationService
 
@@ -64,6 +65,7 @@ def explain_case_for_case(
         require_permission(Permission.VIEW_EXPLANATION)
     ),
 ):
+    require_accessible_case(db, case_id, current_user)
     try:
         result = explanation_service.explain_case(
             db,
@@ -91,6 +93,7 @@ def explain_case_decision(
         require_permission(Permission.VIEW_EXPLANATION)
     ),
 ):
+    require_accessible_case(db, case_id, current_user)
     try:
         result = explanation_service.explain_case_decision(
             db,

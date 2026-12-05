@@ -1,17 +1,20 @@
-from fastapi import APIRouter, Depends
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from backend.app.auth.case_access import (
+    accessible_cases_query,
+    require_accessible_case,
+)
 from backend.app.auth.permissions import require_permission
 from backend.app.db.session import get_db
 from backend.app.models.case import Case
 from backend.app.models.user import User
 from backend.app.schemas.case import CaseCreateRequest, CaseResponse, CaseUpdateRequest
-from backend.app.schemas.rbac import Permission
+from backend.app.schemas.rbac import Permission, UserRole, normalize_role
 from backend.app.services.audit_log_service import AuditLogService
-from backend.app.services.case_service  import CaseService 
-import uuid
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from backend.app.services.case_service import CaseService
 from backend.app.schemas.case_history import CaseHistoryResponse
 
 router = APIRouter(prefix="/cases", tags=["Cases"])
@@ -28,6 +31,22 @@ def create_case(
         require_permission(Permission.CREATE_CASE)
     ),
 ):
+    if request.litigant_id is not None:
+        litigant = db.get(User, request.litigant_id)
+        if litigant is None or normalize_role(litigant.role) != UserRole.LITIGANT:
+            raise HTTPException(
+                status_code=400,
+                detail="Assigned user must have the LITIGANT role",
+            )
+
+    if request.lawyer_id is not None:
+        lawyer = db.get(User, request.lawyer_id)
+        if lawyer is None or normalize_role(lawyer.role) != UserRole.LAWYER:
+            raise HTTPException(
+                status_code=400,
+                detail="Assigned user must have the LAWYER role",
+            )
+
     case = case_service.create_case(
         db=db,
         case_number=request.case_number,
@@ -37,6 +56,8 @@ def create_case(
         description=request.description,
         filing_date=request.filing_date,
         status=request.status,
+        litigant_id=request.litigant_id,
+        lawyer_id=request.lawyer_id,
     )
     audit_log_service.create_log(
         db=db,
@@ -60,18 +81,7 @@ def get_case(
         require_permission(Permission.VIEW_CASES)
     ),
 ):
-    case = case_service.get_case(
-        db=db,
-        case_id=case_id,
-    )
-
-    if case is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Case not found",
-        )
-
-    return case
+    return require_accessible_case(db, case_id, current_user)
 
 @router.get(
     "/",
@@ -83,7 +93,11 @@ def list_cases(
         require_permission(Permission.VIEW_CASES)
     ),
 ):
-    return case_service.list_cases(db=db)
+    return (
+        accessible_cases_query(db, current_user)
+        .order_by(Case.created_at.desc())
+        .all()
+    )
 
 
 @router.put(
@@ -98,16 +112,23 @@ def update_case(
         require_permission(Permission.UPDATE_CASE)
     ),
 ):
-    case = case_service.get_case(
-        db=db,
-        case_id=case_id,
-    )
+    case = require_accessible_case(db, case_id, current_user)
 
-    if case is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Case not found",
-        )
+    if request.litigant_id is not None:
+        litigant = db.get(User, request.litigant_id)
+        if litigant is None or normalize_role(litigant.role) != UserRole.LITIGANT:
+            raise HTTPException(
+                status_code=400,
+                detail="Assigned user must have the LITIGANT role",
+            )
+
+    if request.lawyer_id is not None:
+        lawyer = db.get(User, request.lawyer_id)
+        if lawyer is None or normalize_role(lawyer.role) != UserRole.LAWYER:
+            raise HTTPException(
+                status_code=400,
+                detail="Assigned user must have the LAWYER role",
+            )
 
     updated_case = case_service.update_case(
         db=db,
@@ -118,6 +139,8 @@ def update_case(
         description=request.description,
         filing_date=request.filing_date,
         status=request.status,
+        litigant_id=request.litigant_id,
+        lawyer_id=request.lawyer_id,
     )
 
     audit_log_service.create_log(
@@ -134,12 +157,15 @@ def update_case(
 @router.get(
     "/{case_id}/history",
     response_model=CaseHistoryResponse,
-    dependencies=[Depends(require_permission(Permission.VIEW_CASES))],
 )
 def get_case_history(
     case_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.VIEW_CASES)
+    ),
 ):
+    require_accessible_case(db, case_id, current_user)
     result = case_service.get_case_history(
         db=db,
         case_id=case_id,

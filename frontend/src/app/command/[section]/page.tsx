@@ -6,14 +6,66 @@ import NyayaFunctionalPages from "@/components/NyayaFunctionalPages";
 import { formatIndianDateTimeIST } from "@/lib/indianFormat";
 
 const API_BASE = "http://localhost:8000";
+const ROLE_ALLOWED_SECTIONS: Record<string, string[]> = {
+  JUDGE: [
+    "dashboard",
+    "intelligence",
+    "analytics",
+    "prioritization",
+    "timeline",
+    "scheduling",
+    "warnings",
+    "fairness",
+    "explain",
+    "notifications",
+    "settings",
+  ],
+  ADMIN: [
+    "dashboard",
+    "intelligence",
+    "analytics",
+    "prioritization",
+    "timeline",
+    "scheduling",
+    "warnings",
+    "fairness",
+    "explain",
+    "notifications",
+    "settings",
+  ],
+  CLERK: [
+    "dashboard",
+    "intelligence",
+    "timeline",
+    "scheduling",
+    "notifications",
+    "settings",
+  ],
+  REGISTRAR: [
+    "dashboard",
+    "intelligence",
+    "analytics",
+    "prioritization",
+    "timeline",
+    "scheduling",
+    "warnings",
+    "fairness",
+    "explain",
+    "notifications",
+    "settings",
+  ],
+  LAWYER: ["dashboard", "intelligence", "timeline", "explain"],
+  LITIGANT: ["dashboard", "timeline"],
+};
 
 function CommandSectionContent() {
   const params = useParams<{ section: string }>();
   const router = useRouter();
   const section = String(params?.section || "dashboard");
 
-  const [role, setRole] = useState<string | null>("JUDGE");
+  const [role, setRole] = useState<string | null>(null);
   const [username, setUsername] = useState<string>("Surakshith");
+  const [authLoading, setAuthLoading] = useState(true);
   const [cases, setCases] = useState<any[]>([]);
   const [petitions, setPetitions] = useState<any[]>([]);
   const [workflowQueue, setWorkflowQueue] = useState<any[]>([]);
@@ -43,16 +95,36 @@ function CommandSectionContent() {
   useEffect(() => {
     let active = true;
     async function init() {
-      const headers = authHeaders();
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      if (!token) {
+        router.replace("/");
+        setAuthLoading(false);
+        return;
+      }
+
+      const headers = { Authorization: `Bearer ${token}` };
       try {
         const meRes = await fetch(`${API_BASE}/auth/me`, { headers });
-        if (meRes.ok && active) {
-          const me = await meRes.json();
-          if (me?.role) setRole(me.role);
-          if (me?.username) setUsername(me.username);
+        if (!meRes.ok) {
+          localStorage.removeItem("access_token");
+          router.replace("/");
+          return;
+        }
+        const me = await meRes.json();
+        if (!active) return;
+        const resolvedRole = String(me?.role ?? "").toUpperCase();
+        setRole(resolvedRole);
+        if (me?.username) setUsername(me.username);
+        if (!ROLE_ALLOWED_SECTIONS[resolvedRole]?.includes(section)) {
+          router.replace("/");
+          return;
         }
       } catch {
-        // Keep default judicial session context when offline
+        router.replace("/");
+        return;
+      } finally {
+        if (active) setAuthLoading(false);
       }
 
       let loadedCases: any[] = [];
@@ -101,7 +173,15 @@ function CommandSectionContent() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [router, section]);
+
+  if (authLoading || !role || !ROLE_ALLOWED_SECTIONS[role]?.includes(section)) {
+    return (
+      <div className="min-h-screen bg-[#04070e] text-slate-300 flex items-center justify-center text-sm">
+        Checking portal access...
+      </div>
+    );
+  }
 
   async function loadCaseDetails(caseId: string) {
     const res = await fetch(`${API_BASE}/cases/${caseId}`, { headers: authHeaders() });

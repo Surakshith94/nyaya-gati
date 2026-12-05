@@ -12,6 +12,26 @@ class UserRole(str, Enum):
     REGISTRAR = "REGISTRAR"
 
 
+def normalize_role(role: str | UserRole | None) -> UserRole | None:
+    if isinstance(role, UserRole):
+        return role
+
+    normalized = str(role or "").strip().upper()
+    aliases = {
+        "ADVOCATE": UserRole.LAWYER,
+        "COUNSEL": UserRole.LAWYER,
+        "PETITIONER": UserRole.LITIGANT,
+        "RESPONDENT": UserRole.LITIGANT,
+    }
+    if normalized in aliases:
+        return aliases[normalized]
+
+    try:
+        return UserRole(normalized)
+    except ValueError:
+        return None
+
+
 class RoleResponse(BaseModel):
     role: UserRole
 

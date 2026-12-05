@@ -1,12 +1,21 @@
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    status,
+)
 from sqlalchemy.orm import Session
 
+from backend.app.auth.case_access import require_document_case_access
+from backend.app.auth.dependencies import get_current_user
 from backend.app.db.session import get_db
+from backend.app.models.user import User
 from backend.app.schemas.document import DocumentCreate, DocumentResponse
 from backend.app.services.document_service import DocumentService
 
@@ -21,7 +30,9 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 def create_document(
     payload: DocumentCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
+    require_document_case_access(db, payload.case_id, current_user)
     return DocumentService.create_document(db, payload)
 
 
@@ -32,6 +43,7 @@ def create_document(
 def get_document(
     document_id: UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     document = DocumentService.get_document(db, document_id)
 
@@ -41,6 +53,7 @@ def get_document(
             detail="Document not found",
         )
 
+    require_document_case_access(db, document.case_id, current_user)
     return document
 
 
@@ -51,7 +64,9 @@ def get_document(
 def list_case_documents(
     case_id: UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
+    require_document_case_access(db, case_id, current_user)
     return DocumentService.list_case_documents(db, case_id)
 
 @router.post(
@@ -64,7 +79,9 @@ async def upload_document(
     document_type: str = Form(...),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
+    require_document_case_access(db, case_id, current_user)
     upload_dir = Path("uploads")
     upload_dir.mkdir(parents=True, exist_ok=True)
 
@@ -92,7 +109,16 @@ async def upload_document(
 def extract_document_text(
     document_id: UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
+    stored_document = DocumentService.get_document(db, document_id)
+    if stored_document is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found",
+        )
+    require_document_case_access(db, stored_document.case_id, current_user)
+
     try:
         document = DocumentService.extract_document_text(db, document_id)
     except FileNotFoundError as exc:

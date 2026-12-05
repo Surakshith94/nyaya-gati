@@ -16,6 +16,8 @@ class CaseCreateRequest(BaseModel):
     description: str | None = None
     filing_date: date | None = None
     status: str = Field(default="PENDING", max_length=50)
+    litigant_id: UUID | None = None
+    lawyer_id: UUID | None = None
 
 class CaseUpdateRequest(BaseModel):
     title: str | None = Field(default=None, max_length=500)
@@ -24,6 +26,8 @@ class CaseUpdateRequest(BaseModel):
     description: str | None = None
     filing_date: date | None = None
     status: str | None = Field(default=None, max_length=50)
+    litigant_id: UUID | None = None
+    lawyer_id: UUID | None = None
 
 class CaseResponse(BaseModel):
     id: UUID

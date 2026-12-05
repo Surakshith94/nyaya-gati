@@ -1,4 +1,6 @@
 from datetime import date
+from uuid import UUID
+
 from sqlalchemy.orm import Session
 
 from backend.app.models.case import Case
@@ -17,6 +19,8 @@ class CaseService:
         description: str | None,
         filing_date: date | None,
         status: str,
+        litigant_id: UUID | None = None,
+        lawyer_id: UUID | None = None,
     ) -> Case:
         case = Case(
             case_number=case_number,
@@ -26,6 +30,8 @@ class CaseService:
             description=description,
             filing_date=filing_date,
             status=status,
+            litigant_id=litigant_id,
+            lawyer_id=lawyer_id,
         )
 
         db.add(case)
@@ -61,6 +67,8 @@ class CaseService:
         description: str | None,
         filing_date: date | None,
         status: str | None,
+        litigant_id: UUID | None = None,
+        lawyer_id: UUID | None = None,
     ) -> Case:
         if title is not None:
             case.title = title
@@ -79,6 +87,12 @@ class CaseService:
 
         if status is not None:
             case.status = status
+
+        if litigant_id is not None:
+            case.litigant_id = litigant_id
+
+        if lawyer_id is not None:
+            case.lawyer_id = lawyer_id
 
         db.commit()
         db.refresh(case)

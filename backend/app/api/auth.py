@@ -7,6 +7,7 @@ from backend.app.auth.password import verify_password
 from backend.app.db.session import get_db
 from backend.app.models.user import User
 from backend.app.schemas.auth import LoginRequest, LoginResponse
+from backend.app.schemas.rbac import normalize_role
 from backend.app.services.audit_log_service import AuditLogService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -43,9 +44,13 @@ def login(
             detail="Invalid username or password",
         )
 
+    role = normalize_role(user.role)
+    if role is None:
+        raise HTTPException(status_code=403, detail="User role is not recognized")
+
     access_token = create_access_token(
         user_id=str(user.id),
-        role=user.role,
+        role=role.value,
     )
 
     audit_log_service.create_log(
@@ -67,9 +72,13 @@ def login(
 def get_me(
     current_user: User = Depends(get_current_user),
 ):
+    role = normalize_role(current_user.role)
+    if role is None:
+        raise HTTPException(status_code=403, detail="User role is not recognized")
+
     return {
         "id": str(current_user.id),
         "username": current_user.username,
-        "role": current_user.role,
+        "role": role.value,
         "is_active": current_user.is_active,
     }
