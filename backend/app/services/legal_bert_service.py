@@ -1,8 +1,6 @@
 from pathlib import Path
 
 import joblib
-import torch
-from transformers import AutoModel, AutoTokenizer
 
 
 BASE_DIR = Path(__file__).resolve().parents[3]
@@ -52,11 +50,12 @@ class LegalBertService:
         self._loaded = False
 
     def _ensure_loaded(self):
+        import os
+        if os.getenv("DISABLE_HEAVY_BERT", "").lower() in ("1", "true", "yes"):
+            raise RuntimeError("Legal-BERT heavy model is disabled on this instance.")
         if self._loaded:
             return
-        import torch
-        from transformers import AutoModel, AutoTokenizer
-
+                
         self._torch = torch
         self.device = torch.device(
             "cuda" if torch.cuda.is_available() else "cpu"
