@@ -16,3 +16,4 @@ torch
 transformers
 scikit-learn
 pwdlib[argon2,bcrypt]
+xgboost
