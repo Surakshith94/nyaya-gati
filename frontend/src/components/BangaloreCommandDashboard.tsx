@@ -90,7 +90,6 @@ const NAV_ITEMS = [
   { id: "warnings", label: "Early Warnings", icon: "⚠" },
   { id: "fairness", label: "Fairness Analysis", icon: "◎" },
   { id: "explain", label: "Explain AI", icon: "✦" },
-  { id: "notifications", label: "Notifications", icon: "🔔" },
   { id: "settings", label: "Settings", icon: "⚙" },
 ];
 
@@ -958,119 +957,7 @@ export default function BangaloreCommandDashboard({
             </div>
           </section>
 
-          {/* Active Module Workspace When Selected */}
-          {activeNav !== "dashboard" && (
-            <section className="rounded-2xl border border-amber-400/35 bg-[#0c1322] p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-2.5">
-                <div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400">
-                    Active Module · {activeNav.toUpperCase()}
-                  </span>
-                  <h2 className="text-sm font-bold text-slate-50 mt-0.5">
-                    {NAV_ITEMS.find((n) => n.id === activeNav)?.label} Workspace
-                  </h2>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {realCases.length > 0 && (
-                    <select
-                      value={activeCaseId}
-                      onChange={(e) => setSelectedCaseId(e.target.value)}
-                      className="rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1 text-xs text-slate-100 outline-none"
-                    >
-                      {realCases.map((c) => (
-                        <option key={c.id} value={String(c.id)}>
-                          {formatCNR(c.id)} — {getReadableCaseName(c)}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  {onOpenFullDesk && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (focusCase && onSelectCase) onSelectCase(focusCase);
-                        onOpenFullDesk();
-                      }}
-                      className="rounded-lg bg-amber-500 hover:bg-amber-400 px-3 py-1 text-xs font-semibold text-slate-950 cursor-pointer"
-                    >
-                      Full Court Desk →
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {activeNav === "prioritization" && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                  {(workflowQueue || []).slice(0, 6).map((item: DashboardRecord, idx: number) => (
-                    <div
-                      key={item.id ?? idx}
-                      className="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-1"
-                    >
-                      <div className="flex items-center justify-between font-mono text-[10px] text-amber-300">
-                        <span>
-                          #{idx + 1} · {formatCNR(item.case_id || item.id)}
-                        </span>
-                        <span>Score: {item.priority_score ?? item.score ?? "High"}</span>
-                      </div>
-                      <div className="font-semibold text-slate-100">
-                        {getReadableCaseName(item, `Queued Matter #${idx + 1}`)}
-                      </div>
-                      <div className="text-slate-400 text-[11px]">
-                        {formatIndianDate(item.next_hearing_date || item.created_at)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {activeNav !== "prioritization" && (
-                <div className="rounded-xl bg-slate-900/90 border border-slate-800 p-3 text-xs text-slate-200 flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    {activeNav === "timeline" &&
-                      (timelineResult
-                        ? JSON.stringify(timelineResult)
-                        : `Estimated disposal window: ~90 days · Next hearing: ${formatIndianDate(
-                            focusCase?.next_hearing_date || "2026-12-14"
-                          )} (IST).`)}
-                    {activeNav === "scheduling" &&
-                      (scheduleResult
-                        ? JSON.stringify(scheduleResult)
-                        : `Recommended Bench: ${benchFilter} · Date: ${formatIndianDate(
-                            new Date()
-                          )} · 10:30 AM IST.`)}
-                    {activeNav === "warnings" &&
-                      (earlyWarning
-                        ? JSON.stringify(earlyWarning)
-                        : "BHC-2023-15432 has been pending for 728+ days.")}
-                    {activeNav === "fairness" &&
-                      (fairnessResult
-                        ? JSON.stringify(fairnessResult)
-                        : "Fairness audit evaluates listing equity and disposition balance across benches.")}
-                    {activeNav === "explain" &&
-                      (explanationResult
-                        ? JSON.stringify(explanationResult)
-                        : "Factor weights combine statutory urgency, pendency age, adjournments, and case merit.")}
-                    {activeNav === "notifications" &&
-                      `Synced ${formatIndianNumber(
-                        notifications.length
-                      )} notifications (${formatIndianDateTimeIST(new Date())}).`}
-                    {(activeNav === "intelligence" ||
-                      activeNav === "analytics" ||
-                      activeNav === "settings") &&
-                      `${focusCnr} · ${getReadableCaseName(focusCase)} · Valuation ${formatINR(
-                        focusCase?.claim_amount || 42500000
-                      )}`}
-                  </span>
-                  <span className="font-mono text-[11px] text-cyan-300">
-                    {formatIndianDateTimeIST(new Date())}
-                  </span>
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* Middle Row: Case Intelligence Network + AI Insights & Judicial Workload */}
+{/* Middle Row: Case Intelligence Network + AI Insights & Judicial Workload */}
           <section className="command-middle-grid grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div className="command-network-panel lg:col-span-8 rounded-2xl border border-slate-800/80 bg-gradient-to-br from-[#0b1322]/95 to-[#070b15]/95 p-4 flex flex-col min-h-[435px] shadow-lg">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
@@ -1115,14 +1002,6 @@ export default function BangaloreCommandDashboard({
                     title="Analytics"
                   >
                     ◔
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleNavClick("intelligence")}
-                    className="h-7 w-7 rounded-md bg-slate-900/90 border border-slate-800 text-slate-300 text-xs cursor-pointer"
-                    title="Layers"
-                  >
-                    ❖
                   </button>
                   <button
                     type="button"
