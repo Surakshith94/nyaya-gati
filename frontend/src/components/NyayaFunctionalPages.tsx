@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   formatCNR,
   formatIndianDate,
@@ -43,7 +43,8 @@ interface NyayaFunctionalPagesProps {
 
 function renderKeyValueCards(payload: any, fallbackItems: { label: string; value: string; tone?: string }[]) {
   if (!payload || typeof payload !== "object") {
-    return (
+  
+  return (
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         {fallbackItems.map((item) => (
           <div
@@ -120,6 +121,21 @@ export default function NyayaFunctionalPages({
   onCalculateExplanation,
   onLoadNotifications,
 }: NyayaFunctionalPagesProps) {
+  const [briefChecks, setBriefChecks] = useState<Record<string, boolean>>({});
+  const [briefNotes, setBriefNotes] = useState<Record<string, string>>({});
+  const [briefSavedAt, setBriefSavedAt] = useState<string>("");
+  const [scheduleSearchQuery, setScheduleSearchQuery] = useState<string>("");
+  const [explicitScheduleCaseId, setExplicitScheduleCaseId] = useState<string>("");
+  const [savedHearingBanner, setSavedHearingBanner] = useState<string>("");
+  const [timelineCaseHearings, setTimelineCaseHearings] = useState<any[]>([]);
+  const [caseDocuments, setCaseDocuments] = useState<any[]>([]);
+  const [postponeDate, setPostponeDate] = useState<string>("2026-12-14");
+  const [postponeReason, setPostponeReason] = useState<string>("Witness / forensic report awaited; adjourned for next hearing.");
+  const [finalOutcome, setFinalOutcome] = useState<string>("PETITION_ALLOWED");
+  const [prevailingParty, setPrevailingParty] = useState<string>("Petitioner / State");
+  const [finalOrderNotes, setFinalOrderNotes] = useState<string>("Matter heard in full and disposed on merits.");
+  const [actionBusy, setActionBusy] = useState<boolean>(false);
+
   const realCases = Array.isArray(cases) ? cases : [];
   const [caseId, setCaseId] = useState<string>(
     selectedCase?.id != null
@@ -128,17 +144,55 @@ export default function NyayaFunctionalPages({
       ? String(realCases[0].id)
       : "1"
   );
+
+  useEffect(() => {
+    const activeCid = String(selectedCase?.id ?? caseId ?? "").trim();
+    if ((activeSection !== "timeline" && activeSection !== "explain") || !activeCid) {
+      return;
+    }
+    setTimelineCaseHearings([]);
+    if (typeof onPredictTimeline === "function") {
+      void Promise.resolve(onPredictTimeline(activeCid)).catch(() => {});
+    }
+    let cancelled = false;
+    const token =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem("nyayagati_token") ||
+          window.localStorage.getItem("access_token") ||
+          window.localStorage.getItem("token") ||
+          ""
+        : "";
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+    fetch(`${baseUrl}/hearings/case/${activeCid}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((rows) => {
+        if (!cancelled && Array.isArray(rows)) {
+          setTimelineCaseHearings(rows);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setTimelineCaseHearings([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSection, selectedCase?.id, caseId]);
+
   const [filterText, setFilterText] = useState<string>("");
   const [statusMessage, setStatusMessage] = useState<string>("");
   const [isRunning, setIsRunning] = useState<boolean>(false);
 
+  const [adHocSelectedCase, setAdHocSelectedCase] = React.useState<any>(null);
   const currentCase = useMemo(
     () =>
       realCases.find((c) => String(c.id) === String(caseId)) ||
+      (adHocSelectedCase && String(adHocSelectedCase.id) === String(caseId) ? adHocSelectedCase : null) ||
       selectedCase ||
       realCases[0] ||
       null,
-    [realCases, caseId, selectedCase]
+    [realCases, caseId, adHocSelectedCase, selectedCase]
   );
 
   const matchingCases = useMemo(() => {
@@ -194,11 +248,7 @@ export default function NyayaFunctionalPages({
       if (fn) await fn();
     } catch (err: any) {
       const readable = extractReadableError(err, `${label} could not be completed.`);
-        if (/no prioritization found|explanation could not be completed/i.test(readable)) {
-          setStatusMessage("");
-        } else {
-          setStatusMessage(readable);
-        }
+        setStatusMessage(readable);
     } finally {
       setIsRunning(false);
     }
@@ -226,9 +276,26 @@ export default function NyayaFunctionalPages({
       badge: "TIMELINE",
     },
     scheduling: {
-      title: "Bench & Courtroom Slot Scheduling",
-      subtitle: "Recommended bench allocation and hearing time windows in IST.",
-      badge: "SCHEDULING",
+      title: String(role || "").trim().toLowerCase() === "lawyer" ? "My Schedule & Hearing Calendar" : "Bench & Courtroom Slot Scheduling",
+      subtitle:
+        String(role || "").trim().toLowerCase() === "lawyer"
+          ? "Upcoming court appearances, hearing slot readiness, and conflict-free schedule windows in IST."
+          : "Recommended bench allocation and hearing time windows in IST.",
+      badge: String(role || "").trim().toLowerCase() === "lawyer" ? "MY SCHEDULE" : "SCHEDULING",
+    },
+    documents: {
+      title:
+        String(role || "").trim().toLowerCase() === "clerk"
+          ? "Evidence & Registry Filings"
+          : "Documents & Brief Preparation",
+      subtitle:
+        String(role || "").trim().toLowerCase() === "clerk"
+          ? "Intake and verification of FIR copies, chargesheets, post-mortem reports, and forensic exhibits."
+          : "Pleading checklist, evidence docket readiness, and argument brief notes for assigned matters.",
+      badge:
+        String(role || "").trim().toLowerCase() === "clerk"
+          ? "REGISTRY INTAKE"
+          : "BRIEF PREP",
     },
     warnings: {
       title: "Early Warnings & Pendency Alerts",
@@ -261,9 +328,33 @@ export default function NyayaFunctionalPages({
     "hc_karnataka" | "district_taluk" | "supreme_court" | "summer_karnataka"
   >("hc_karnataka");
   const [warningScanLabel, setWarningScanLabel] = React.useState<string>("");
-  const [selectedScheduleDateStr, setSelectedScheduleDateStr] = React.useState<string>("");
+  const [selectedScheduleDateStr, setSelectedScheduleDateStrRaw] = React.useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    return localStorage.getItem("nyaya_gati_schedule_date") || "";
+  });
+  const setSelectedScheduleDateStr = React.useCallback((val: string) => {
+    setSelectedScheduleDateStrRaw(val);
+    if (typeof window !== "undefined") {
+      if (val) localStorage.setItem("nyaya_gati_schedule_date", val);
+      else localStorage.removeItem("nyaya_gati_schedule_date");
+    }
+  }, []);
   const [showCourtDeskPanel, setShowCourtDeskPanel] = React.useState<boolean>(false);
   const [postponedCaseIds, setPostponedCaseIds] = React.useState<string[]>([]);
+  const [closedCaseRecords, setClosedCaseRecords] = React.useState<
+    Record<string, { outcome: string; prevailingParty: string; notes: string; closedAt: string }>
+  >(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      return JSON.parse(localStorage.getItem("nyaya_gati_closed_cases") || "{}");
+    } catch {
+      return {};
+    }
+  });
+  const [reopenEvidenceNote, setReopenEvidenceNote] = React.useState<string>("");
+  const [judgeOverrideForReopen, setJudgeOverrideForReopen] = React.useState<boolean>(false);
+  const [showClosedCasesPanel, setShowClosedCasesPanel] = React.useState<boolean>(false);
+  const [reopenEvidenceFiles, setReopenEvidenceFiles] = React.useState<Record<string, string>>({});
   const [scheduleSyncTick, setScheduleSyncTick] = React.useState<number>(0);
 
   const info = sectionMeta[activeSection] || {
@@ -308,7 +399,10 @@ export default function NyayaFunctionalPages({
 
       <p className="text-xs text-slate-400 px-1">{info.subtitle}</p>
 
-      {(isRunning || statusMessage) && (
+      {(isRunning || (
+        Boolean(statusMessage) &&
+        !(activeSection === "explain" && String(statusMessage).toLowerCase().includes("no prioritization found for case"))
+      )) && (
         <div className={`rounded-xl border px-4 py-2.5 text-xs flex items-center justify-between ${
           isRunning
             ? "border-cyan-400/30 bg-cyan-500/10 text-cyan-200"
@@ -373,8 +467,30 @@ export default function NyayaFunctionalPages({
           const renderResultEntries = (payload: any) => {
             if (!payload || typeof payload !== "object") return [];
             return Object.entries(payload)
-              .filter(([, v]) => v !== null && v !== undefined && typeof v !== "object")
-              .slice(0, 6);
+              .filter(([, v]) => v !== null && v !== undefined)
+              .map(([k, v]) => {
+                if (Array.isArray(v)) {
+                  const formatted = v
+                    .map((item) =>
+                      typeof item === "object" && item !== null
+                        ? item.factor || item.label || item.title || item.reason || JSON.stringify(item)
+                        : String(item)
+                    )
+                    .filter(Boolean)
+                    .join(", ");
+                  return [k, formatted || `${v.length} items`] as [string, string];
+                }
+                if (typeof v === "object" && v !== null) {
+                  const formatted = Object.entries(v)
+                    .slice(0, 3)
+                    .map(([subK, subV]) => `${subK.replaceAll("_", " ")}: ${String(subV)}`)
+                    .join(" · ");
+                  return [k, formatted || "Details available"] as [string, string];
+                }
+                return [k, String(v)] as [string, string];
+              })
+              .filter(([, formatted]) => formatted.trim().length > 0)
+              .slice(0, 8);
           };
 
           const timelineEntries = renderResultEntries(timelineResult);
@@ -699,7 +815,35 @@ export default function NyayaFunctionalPages({
 
         {/* PRIORITIZATION */}
         {activeSection === "prioritization" && (() => {
-          const queueList = Array.isArray(workflowQueue) ? workflowQueue : [];
+          const baseQueueList = Array.isArray(workflowQueue) ? workflowQueue : [];
+          const existingIds = new Set(
+            baseQueueList.map((item: any) => String(item?.case_id ?? item?.id ?? ""))
+          );
+          const candidateCases = [
+            ...(currentCase ? [currentCase] : []),
+            ...realCases.slice(0, 15),
+          ];
+          const extraQueueItems = candidateCases
+            .filter((c: any) => {
+              const cid = String(c?.id ?? "");
+              return cid && !existingIds.has(cid) && String(c?.status || "PENDING").toUpperCase() !== "DISPOSED";
+            })
+            .filter((c: any, index: number, arr: any[]) => arr.findIndex((x) => String(x?.id) === String(c?.id)) === index)
+            .map((c: any) => {
+              const isCrim = String(c?.case_type || "").toUpperCase().includes("CRIM");
+              const fallbackUrg = typeof c?.urgency_score === "number" ? c.urgency_score : isCrim ? 92 : 76;
+              return {
+                id: c.id,
+                case_id: c.id,
+                case_number: c.case_number,
+                title: getReadableCaseName(c),
+                status: c.status || "PENDING",
+                case_type: c.case_type || "CIVIL",
+                adjournments: Number(c.adjournments ?? 0),
+                priority_score: fallbackUrg,
+              };
+            });
+          const queueList = [...extraQueueItems, ...baseQueueList];
 
           const enrichedQueue = queueList.map((item: any, idx: number) => {
             const matchedCase = realCases.find(
@@ -719,15 +863,24 @@ export default function NyayaFunctionalPages({
                 ? item.score
                 : null;
 
-            const adjCount = Number(
-              item?.adjournments ?? item?.hearing_count ?? matchedCase?.adjournments ?? 0
+            const isSelectedMatch =
+              String(matchedCase?.id ?? "") === String(currentCase?.id ?? "");
+            const liveHearingsCount = isSelectedMatch ? timelineCaseHearings.length : 0;
+            const liveAdjFromHearings = isSelectedMatch
+              ? timelineCaseHearings.filter(
+                  (h: any) => String(h?.status || "").toUpperCase() === "ADJOURNED"
+                ).length
+              : 0;
+            const liveDocsBoost = isSelectedMatch ? Math.min(6, caseDocuments.length * 2) : 0;
+            const isDisposed =
+              String(matchedCase?.status || item?.status || "").toUpperCase() === "DISPOSED";
+
+            const adjCount = Math.max(
+              Number(item?.adjournments ?? matchedCase?.adjournments ?? 0),
+              liveAdjFromHearings
             );
 
-            const urgencyRaw = String(
-              item?.urgency || item?.priority || item?.risk_level || matchedCase?.urgency || ""
-            ).toUpperCase();
-
-            const computedScore =
+            const baseScore =
               rawScore !== null
                 ? Math.min(
                     100,
@@ -736,18 +889,22 @@ export default function NyayaFunctionalPages({
                       Math.round(rawScore <= 1 ? rawScore * 100 : rawScore <= 10 ? rawScore * 10 : rawScore)
                     )
                   )
-                : Math.min(95, Math.max(30, 88 - idx * 6 + Math.min(8, adjCount * 2)));
+                : Math.min(95, Math.max(30, 88 - idx * 6));
+
+            const computedScore = isDisposed
+              ? Math.max(15, Math.min(35, Math.round(baseScore * 0.35)))
+              : Math.min(
+                  99,
+                  Math.max(
+                    10,
+                    baseScore + Math.min(12, adjCount * 4) + liveDocsBoost + (liveHearingsCount > 0 ? 1 : 0)
+                  )
+                );
 
             const tier: "HIGH" | "MEDIUM" | "LOW" =
-              urgencyRaw.includes("CRIT") || urgencyRaw.includes("HIGH")
+              computedScore >= 75
                 ? "HIGH"
-                : urgencyRaw.includes("MED") || urgencyRaw.includes("MOD")
-                ? "MEDIUM"
-                : urgencyRaw.includes("LOW")
-                ? "LOW"
-                : computedScore >= 70
-                ? "HIGH"
-                : computedScore >= 40
+                : computedScore >= 55
                 ? "MEDIUM"
                 : "LOW";
 
@@ -793,7 +950,7 @@ export default function NyayaFunctionalPages({
               score: computedScore,
               rationale: rationaleParts.join(" · "),
             };
-          });
+          }).sort((a: any, b: any) => Number(b.score || 0) - Number(a.score || 0));
 
           const highCount = enrichedQueue.filter((q) => q.tier === "HIGH").length;
           const medCount = enrichedQueue.filter((q) => q.tier === "MEDIUM").length;
@@ -925,12 +1082,52 @@ export default function NyayaFunctionalPages({
         {activeSection === "timeline" && (() => {
           const tData = timelineResult && typeof timelineResult === "object" ? timelineResult : {};
           const adjCount = Number(currentCase?.adjournments ?? 0);
-          const hearingCount = Number(
-            tData?.hearing_count_so_far ??
-              tData?.hearing_count ??
-              currentCase?.hearing_count ??
-              Math.max(1, adjCount + 1)
+          const sortedCaseHearings = [...timelineCaseHearings].sort((a, b) =>
+            String(a?.hearing_date || "").localeCompare(String(b?.hearing_date || ""))
           );
+          const scheduledHearings = sortedCaseHearings.filter(
+            (h) => String(h?.status || "").toUpperCase() === "SCHEDULED"
+          );
+          const latestScheduledHearing =
+            scheduledHearings[scheduledHearings.length - 1] ||
+            sortedCaseHearings[sortedCaseHearings.length - 1] ||
+            null;
+          const todayIso = "2026-12-07";
+          const upcomingHearings = sortedCaseHearings.filter(
+            (h) => String(h?.hearing_date || "").slice(0, 10) >= todayIso
+          );
+          const nextUpcomingHearing =
+            upcomingHearings[0] ||
+            null;
+          const recordedPastDate = String(
+            latestScheduledHearing?.hearing_date ||
+              currentCase?.next_hearing_date ||
+              ""
+          ).slice(0, 10);
+          const candidateUpcomingDate = String(
+            nextUpcomingHearing?.hearing_date ||
+              tData?.next_hearing_date ||
+              ""
+          ).slice(0, 10);
+          const resolvedNextHearingDate =
+            candidateUpcomingDate && candidateUpcomingDate >= todayIso
+              ? candidateUpcomingDate
+              : recordedPastDate && recordedPastDate >= todayIso
+              ? recordedPastDate
+              : null;
+          const isRecordedHearingInPast = Boolean(
+            !resolvedNextHearingDate && recordedPastDate && recordedPastDate < todayIso
+          );
+
+          const hearingCount =
+            sortedCaseHearings.length > 0
+              ? sortedCaseHearings.length
+              : Number(
+                  tData?.hearing_count_so_far ??
+                    tData?.hearing_count ??
+                    currentCase?.hearing_count ??
+                    Math.max(1, adjCount + 1)
+                );
           const caseAgeDays = Number(
             tData?.case_age_days ??
               (currentCase?.filing_date
@@ -943,10 +1140,20 @@ export default function NyayaFunctionalPages({
                   )
                 : 45)
           );
-          const idleDays = Number(
-            tData?.days_since_last_hearing ??
-              (adjCount > 0 ? adjCount * 14 : 12)
-          );
+          const idleDays =
+            latestScheduledHearing?.hearing_date
+              ? Math.max(
+                  0,
+                  Math.round(
+                    (new Date("2026-12-07T00:00:00").getTime() -
+                      new Date(`${String(latestScheduledHearing.hearing_date).slice(0, 10)}T00:00:00`).getTime()) /
+                      (1000 * 60 * 60 * 24)
+                  )
+                )
+              : Number(
+                  tData?.days_since_last_hearing ??
+                    (adjCount > 0 ? adjCount * 14 : 0)
+                );
 
           const remainingDaysRaw =
             typeof tData?.predicted_remaining_duration_days === "number"
@@ -1022,14 +1229,172 @@ export default function NyayaFunctionalPages({
             );
           }
 
+          const roleUpper = String(role || "").toUpperCase();
+          const userLower = String(username || "").trim().toLowerCase();
+          const lawyerScopedCases =
+            roleUpper === "LAWYER"
+              ? realCases.filter((c: any) => {
+                  const lawyerFields = [
+                    c?.lawyer_id,
+                    c?.assigned_lawyer_id,
+                    c?.lawyer_username,
+                    c?.counsel_username,
+                    c?.lawyer_name,
+                    c?.counsel_name,
+                  ]
+                    .filter(Boolean)
+                    .map((v: any) => String(v).trim().toLowerCase());
+                  if (lawyerFields.length === 0) return true;
+                  return userLower ? lawyerFields.some((f) => f.includes(userLower) || userLower.includes(f)) : true;
+                })
+              : realCases;
+          const timelinePool = lawyerScopedCases.length > 0 ? lawyerScopedCases : realCases;
+
           const q = filterText.trim().toLowerCase();
           const filteredForTimeline = !q
-            ? realCases
-            : realCases.filter((c) => {
+            ? timelinePool
+            : timelinePool.filter((c) => {
                 const titleStr = getReadableCaseName(c, "").toLowerCase();
                 const cnrStr = formatCNR(c.id).toLowerCase();
                 const idStr = String(c.id || "").toLowerCase();
                 const typeStr = String(c.case_type || c.category || "").toLowerCase();
+          if (roleUpper === "LAWYER") {
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/85 bg-[#080e1a] p-4">
+                  <div className="space-y-1">
+                    <div className="text-[11px] uppercase tracking-wider text-cyan-300">
+                      Counsel Case Timeline &amp; Hearing Schedule
+                    </div>
+                    <div className="text-sm font-semibold text-slate-100">
+                      {getReadableCaseName(currentCase)} ·{" "}
+                      <span className="font-mono text-xs text-amber-300">
+                        {String(currentCase?.case_number || formatCNR(currentCase?.id))}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-400">
+                      Showing {timelinePool.length} assigned matter(s) for counsel{" "}
+                      <span className="text-slate-200">{username || "lawyer"}</span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={filterText}
+                      onChange={(e) => {
+                        const nextQ = e.target.value;
+                        setFilterText(nextQ);
+                        const trimmed = nextQ.trim().toLowerCase();
+                        if (trimmed) {
+                          const match = timelinePool.find((c) => {
+                            const titleStr = getReadableCaseName(c, "").toLowerCase();
+                            const cnrStr = String(c?.case_number || formatCNR(c?.id) || "").toLowerCase();
+                            return titleStr.includes(trimmed) || cnrStr.includes(trimmed);
+                          });
+                          if (match) {
+                            setCaseId(String(match.id));
+                            if (onSelectCase) onSelectCase(match);
+                          }
+                        }
+                      }}
+                      placeholder="Filter my cases..."
+                      aria-label="Filter assigned cases"
+                      className="w-48 rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+                    />
+                    <select
+                      aria-label="Select assigned case"
+                      value={String(currentCase?.id ?? caseId ?? "")}
+                      onChange={(e) => {
+                        const chosenId = e.target.value;
+                        setCaseId(chosenId);
+                        const found = timelinePool.find((c) => String(c.id) === chosenId);
+                        if (found && onSelectCase) onSelectCase(found);
+                      }}
+                      className="max-w-xs rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
+                    >
+                      {dropdownList.map((c) => (
+                        <option key={String(c.id)} value={String(c.id)}>
+                          {getReadableCaseName(c)} ({String(c?.case_number || formatCNR(c?.id))})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                  <div className="rounded-2xl border border-slate-800/85 bg-[#080e1a] p-4 space-y-1">
+                    <div className="text-[11px] uppercase tracking-wider text-slate-400">
+                      Next Hearing Date
+                    </div>
+                    <div className="text-xl font-bold text-cyan-300 font-mono">
+                      {resolvedNextHearingDate ? formatIndianDate(resolvedNextHearingDate) : "Not Scheduled"}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {isRecordedHearingInPast ? `Recorded hearing ${formatIndianDate(recordedPastDate)} is in the past · No upcoming hearing scheduled` : `${hearingCount} hearing(s) recorded so far with ${adjCount} adjournment(s)`}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-800/85 bg-[#080e1a] p-4 space-y-1">
+                    <div className="text-[11px] uppercase tracking-wider text-slate-400">
+                      Current Progression Stage
+                    </div>
+                    <div className="text-lg font-bold text-emerald-300">
+                      Stage {currentStageIdx + 1}: {stages[currentStageIdx]}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      Status: {String(currentCase?.status || "PENDING")}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-800/85 bg-[#080e1a] p-4 space-y-1">
+                    <div className="text-[11px] uppercase tracking-wider text-slate-400">
+                      Assigned Bench
+                    </div>
+                    <div className="text-sm font-bold text-amber-300">
+                      {domainInfo.bench}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {domainInfo.domain}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-800/85 bg-[#080e1a] p-4 space-y-3">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                    Hearing &amp; Case Timeline Events
+                  </div>
+                  {sortedCaseHearings.length > 0 ? (
+                    <div className="divide-y divide-slate-800/80">
+                      {sortedCaseHearings.map((h: any, idx: number) => (
+                        <div key={String(h?.id || idx)} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div>
+                            <span className="font-mono text-cyan-300 font-semibold">
+                              {formatIndianDate(h?.hearing_date || resolvedNextHearingDate)}
+                            </span>
+                            <span className="ml-2 text-slate-200">
+                              {h?.notes || h?.hearing_type || "Court Hearing Listed"}
+                            </span>
+                          </div>
+                          <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                            {String(h?.status || "SCHEDULED")}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-slate-300 py-2">
+                      Next Hearing scheduled for{" "}
+                      <span className="font-mono text-cyan-300">
+                        {formatIndianDate(resolvedNextHearingDate)}
+                      </span>{" "}
+                      · Current Stage: <span className="text-emerald-300">{stages[currentStageIdx]}</span>.
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          }
+
                 return (
                   titleStr.includes(q) ||
                   cnrStr.includes(q) ||
@@ -1037,7 +1402,7 @@ export default function NyayaFunctionalPages({
                   typeStr.includes(q)
                 );
               });
-          const dropdownList = filteredForTimeline.length > 0 ? filteredForTimeline : realCases;
+          const dropdownList = filteredForTimeline.length > 0 ? filteredForTimeline : timelinePool;
           const domainInfo = mapCourtDomainLabel(currentCase?.case_type);
 
           return (
@@ -1146,7 +1511,7 @@ export default function NyayaFunctionalPages({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {onNavigateSection && (
+                  {onNavigateSection && roleUpper !== "LAWYER" && roleUpper !== "LITIGANT" && (
                     <>
                       <button
                         type="button"
@@ -1200,10 +1565,10 @@ export default function NyayaFunctionalPages({
                     Next Scheduled Hearing
                   </div>
                   <div className="text-xl font-bold text-cyan-300 font-mono">
-                    {formatIndianDate(currentCase?.next_hearing_date || "2026-12-14")}
+                    {formatIndianDate(resolvedNextHearingDate)}
                   </div>
                   <div className="text-[11px] text-slate-400 leading-relaxed">
-                    {hearingCount} hearing(s) recorded so far with {adjCount} adjournment(s).
+                    {isRecordedHearingInPast ? `Recorded hearing ${formatIndianDate(recordedPastDate)} is in the past; no upcoming hearing scheduled.` : `${hearingCount} hearing(s) recorded so far with ${adjCount} adjournment(s).`}
                   </div>
                 </div>
 
@@ -1277,6 +1642,105 @@ export default function NyayaFunctionalPages({
         })()}
 
         {activeSection === "scheduling" && (() => {
+          if (String(role || "").trim().toLowerCase() === "lawyer") {
+            const seenDates = new Set<string>();
+            let overlapCount = 0;
+            const rows = realCases.map((c: any, idx: number) => {
+              const rawDt = c?.next_hearing_date || c?.hearing_date || c?.filing_date || "";
+              const dateKey = String(rawDt).slice(0, 10);
+              const isConflict = Boolean(dateKey && seenDates.has(dateKey));
+              if (dateKey) {
+                if (seenDates.has(dateKey)) overlapCount += 1;
+                seenDates.add(dateKey);
+              }
+              const formattedDate = rawDt
+                ? new Date(String(rawDt)).toLocaleDateString("en-IN", {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                  })
+                : `Pending Listing #${idx + 1}`;
+              return { c, idx, formattedDate, isConflict };
+            });
+
+            return (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-amber-400/25 bg-[#080e1a] p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3.5">
+                    <div>
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-amber-300">
+                        Counsel Appearance &amp; Conflict-Free Schedule
+                      </div>
+                      <h2 className="text-base font-bold text-slate-50 mt-0.5">
+                        My Assigned Hearings &amp; Appearance Windows ({rows.length} Matters)
+                      </h2>
+                    </div>
+                    <span
+                      className={`rounded-lg px-3 py-1.5 text-xs font-mono border ${
+                        overlapCount > 0
+                          ? "border-rose-400/35 bg-rose-500/15 text-rose-200"
+                          : "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                      }`}
+                    >
+                      {overlapCount > 0
+                        ? `${overlapCount} Date Overlap${overlapCount > 1 ? "s" : ""} Flagged`
+                        : "Conflict-Free IST Schedule"}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2.5 text-xs">
+                    {rows.map(({ c, idx, formattedDate, isConflict }) => (
+                      <div
+                        key={String(c?.id ?? idx)}
+                        className="rounded-xl border border-slate-800/90 bg-[#0b1322] p-3.5 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-[11px] text-amber-300">
+                              {formattedDate}
+                            </span>
+                            <span className="font-mono text-[11px] text-slate-400">
+                              · {formatCNR(c?.id)}
+                            </span>
+                            <span
+                              className={`rounded px-2 py-0.5 text-[10px] font-mono border ${
+                                isConflict
+                                  ? "border-rose-400/35 bg-rose-500/15 text-rose-200"
+                                  : "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                              }`}
+                            >
+                              {isConflict ? "SAME-DAY APPEARANCE" : "CLEAR SLOT"}
+                            </span>
+                          </div>
+                          <div className="font-semibold text-slate-100">
+                            {getReadableCaseName(c)}
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            {String(c?.court_name || "High Court of Karnataka (Bengaluru)")} · Stage:{" "}
+                            {String(c?.status || "ACTIVE")}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onSelectCase) onSelectCase(c);
+                              setCaseId(String(c?.id ?? ""));
+                              if (onNavigateSection) onNavigateSection("documents");
+                            }}
+                            className="rounded-lg border border-amber-400/40 bg-amber-400/15 hover:bg-amber-400/25 px-3 py-1.5 text-[11px] font-medium text-amber-200 cursor-pointer"
+                          >
+                            Prepare Brief →
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
           const COURT_TIMING_PRESETS = {
             hc_karnataka: {
               id: "hc_karnataka" as const,
@@ -1380,6 +1844,68 @@ export default function NyayaFunctionalPages({
                   })
                 );
 
+          const closedIdSet = new Set<string>(
+            Object.keys(closedCaseRecords || {}).map((k) => String(k).trim().toLowerCase())
+          );
+          const closedTitleSet = new Set<string>();
+          for (const rc of realCases) {
+            const st = String(rc?.status ?? "").toUpperCase();
+            if (st === "DISPOSED" || st === "CLOSED") {
+              if (rc?.id) closedIdSet.add(String(rc.id).trim().toLowerCase());
+              if (rc?.title) closedTitleSet.add(String(rc.title).trim().toLowerCase());
+            }
+          }
+          const isItemClosed = (idVal: any, titleVal: any) => {
+            const idLow = String(idVal ?? "").trim().toLowerCase();
+            const titleLow = String(titleVal ?? "").trim().toLowerCase();
+            return (
+              (idLow && closedIdSet.has(idLow)) ||
+              (titleLow && closedTitleSet.has(titleLow))
+            );
+          };
+
+          // Preserve priority/selected realCases (especially State of Karnataka vs. Arun Gowda) without inflating to 13,168 rows
+          for (let k = sourceItems.length - 1; k >= 0; k -= 1) {
+            if (isItemClosed(sourceItems[k].id, sourceItems[k].title)) {
+              sourceItems.splice(k, 1);
+            }
+          }
+          const existingIds = new Set(sourceItems.map((it) => String(it.id).toLowerCase()));
+          const existingTitles = new Set(sourceItems.map((it) => String(it.title).trim().toLowerCase()));
+          const targetIdStr = String(explicitScheduleCaseId || currentCase?.id || caseId || "").toLowerCase();
+          const qLower = scheduleSearchQuery.trim().toLowerCase();
+          const priorityRealCases = realCases.filter((c: any, i: number) => {
+            const cid = String(c?.id ?? c?.case_id ?? "").toLowerCase();
+            const title = String(c?.title ?? "").toLowerCase();
+            const cnum = String(c?.case_number ?? "").toLowerCase();
+            const isTarget = Boolean(targetIdStr && cid === targetIdStr);
+            const isArun = title.includes("arun gowda") || cnum.includes("ng-crim-2026-0001");
+            const isSearchMatch = Boolean(qLower && (title.includes(qLower) || cnum.includes(qLower) || cid.includes(qLower)));
+            return isTarget || isArun || isSearchMatch || i < 12;
+          });
+          for (let idx = 0; idx < priorityRealCases.length; idx += 1) {
+            const c = priorityRealCases[idx];
+            const cid = String(c?.id ?? c?.case_id ?? `real-${idx}`);
+            const cTitle = String(c?.title ?? "Untitled Case");
+            const cStatusUp = String(c?.status ?? "").toUpperCase();
+            if (
+              cStatusUp !== "DISPOSED" &&
+              cStatusUp !== "CLOSED" &&
+              !isItemClosed(cid, cTitle) &&
+              !existingIds.has(cid.toLowerCase()) &&
+              !existingTitles.has(cTitle.trim().toLowerCase())
+            ) {
+              sourceItems.push({
+                id: cid,
+                title: cTitle,
+                caseType: String(c?.case_type || "Civil / Writ"),
+                bench: mapCourtDomainLabel(c?.case_type).bench,
+                urgencyScore: Number(c?.urgency_score ?? (String(c?.case_type || "").toUpperCase() === "CRIMINAL" ? 90 : 75)),
+                adjournments: Number(c?.adjournments ?? 0),
+              });
+            }
+          }
+
           const postponedSet = new Set(postponedCaseIds);
           const sortedQueue = [...sourceItems].sort((a, b) => {
             const aPostponed = postponedSet.has(a.id) ? 1 : 0;
@@ -1392,10 +1918,10 @@ export default function NyayaFunctionalPages({
           const baseDateStr =
             rawAssignments.find((a) => Boolean(a?.scheduled_start))?.scheduled_start ||
             sData?.start_date ||
-            "2026-12-03T10:05:00+05:30";
+            "2026-12-07T10:05:00+05:30";
           const baseDateObj = new Date(baseDateStr);
           const safeBaseDate = Number.isNaN(baseDateObj.getTime())
-            ? new Date("2026-12-03T10:05:00+05:30")
+            ? new Date("2026-12-07T10:05:00+05:30")
             : baseDateObj;
 
           const slottedSchedule: Array<{
@@ -1414,24 +1940,114 @@ export default function NyayaFunctionalPages({
             durationMin: number;
           }> = [];
 
+          // Map case_id -> latest SCHEDULED hearing date (persisted in localStorage + timelineCaseHearings)
+          const adjournedDateByCaseId = new Map<string, string>();
+          if (typeof window !== "undefined") {
+            try {
+              const savedMap = JSON.parse(localStorage.getItem("nyaya_gati_adjourned_dates") || "{}");
+              for (const [k, v] of Object.entries(savedMap)) {
+                if (k && typeof v === "string" && v.trim()) {
+                  adjournedDateByCaseId.set(String(k), v.slice(0, 10));
+                }
+              }
+            } catch {}
+          }
+          for (const h of Array.isArray(timelineCaseHearings) ? timelineCaseHearings : []) {
+            const hCaseId = String(h?.case_id ?? "");
+            const hStatus = String(h?.status ?? "").toUpperCase();
+            const hDate = String(h?.hearing_date ?? "").slice(0, 10);
+            if (hCaseId && hDate && hStatus === "SCHEDULED") {
+              adjournedDateByCaseId.set(hCaseId, hDate);
+            }
+          }
+
           let dayOffset = 0;
           let sessionIdx = 0;
           let cursorMin = preset.sessions[0].startMin;
 
+          // Track per-date cursor so postponed (tomorrow) and adjourned (future date) cases
+          // pack cleanly into sequential time windows on that target day without squishing/overlapping
+          const dayCursorState = new Map<string, { sessionIdx: number; cursorMin: number }>();
+          const allocateSlotOnIsoDate = (isoStr: string) => {
+            const state = dayCursorState.get(isoStr) || {
+              sessionIdx: 0,
+              cursorMin: preset.sessions[0].startMin,
+            };
+            while (true) {
+              const sess = preset.sessions[state.sessionIdx];
+              if (state.cursorMin + slotMinutes <= sess.endMin) {
+                const startM = state.cursorMin;
+                state.cursorMin += slotMinutes;
+                dayCursorState.set(isoStr, state);
+                return {
+                  sessionLabel: sess.label,
+                  timeWindow: `${fmtMinsIST(startM)} – ${fmtMinsIST(startM + slotMinutes)} IST`,
+                };
+              } else if (state.sessionIdx + 1 < preset.sessions.length) {
+                state.sessionIdx += 1;
+                state.cursorMin = preset.sessions[state.sessionIdx].startMin;
+              } else {
+                // Overflow on that day spills cleanly to the following sitting day
+                const nextD = new Date(`${isoStr}T00:00:00`);
+                nextD.setDate(nextD.getDate() + 1);
+                return allocateSlotOnIsoDate(toIsoDateOnly(nextD));
+              }
+            }
+          };
+
+          const tomorrowFromBase = new Date(safeBaseDate);
+          tomorrowFromBase.setDate(safeBaseDate.getDate() + 1);
+          const defaultTomorrowIso = toIsoDateOnly(tomorrowFromBase);
+
           for (const item of sortedQueue) {
-            const isPostponed = postponedSet.has(item.id);
+            const scheduledOverrideIso =
+              adjournedDateByCaseId.get(String(item.id)) ||
+              (postponedCaseIds.includes(String(item.id)) ? defaultTomorrowIso : undefined);
+            const baseIsoStr = toIsoDateOnly(safeBaseDate);
+            const isMovedToFutureDate =
+              Boolean(scheduledOverrideIso) && scheduledOverrideIso !== baseIsoStr;
+            const isPostponed = postponedSet.has(item.id) || isMovedToFutureDate;
+
+            const tier =
+              item.urgencyScore >= 80
+                ? "URGENT / STATUTORY"
+                : item.urgencyScore >= 60
+                ? "HIGH PRIORITY"
+                : "ROUTINE FAIR-TURN";
+
+            if (isMovedToFutureDate && scheduledOverrideIso) {
+              const targetSlotDate = new Date(`${scheduledOverrideIso}T00:00:00`);
+              const diffDays = Math.max(
+                1,
+                Math.round((targetSlotDate.getTime() - safeBaseDate.getTime()) / (1000 * 60 * 60 * 24)) + 1
+              );
+              const allocated = allocateSlotOnIsoDate(scheduledOverrideIso);
+              slottedSchedule.push({
+                id: item.id,
+                title: item.title,
+                caseType: item.caseType,
+                bench: item.bench,
+                urgencyScore: item.urgencyScore,
+                isPostponed: true,
+                priorityTier: tier,
+                dayNumber: diffDays,
+                isoDate: scheduledOverrideIso,
+                dateFormatted: formatIndianDate(targetSlotDate.toISOString()),
+                sessionLabel: allocated.sessionLabel,
+                timeWindow: allocated.timeWindow,
+                durationMin: slotMinutes,
+              });
+              continue;
+            }
+
             while (true) {
               const activeSession = preset.sessions[sessionIdx];
               if (cursorMin + slotMinutes <= activeSession.endMin) {
                 const slotDate = new Date(safeBaseDate);
                 slotDate.setDate(safeBaseDate.getDate() + dayOffset);
-                const tier =
-                  item.urgencyScore >= 80
-                    ? "URGENT / STATUTORY"
-                    : item.urgencyScore >= 60
-                    ? "HIGH PRIORITY"
-                    : "ROUTINE FAIR-TURN";
 
+                const regIso = toIsoDateOnly(slotDate);
+                const allocatedReg = allocateSlotOnIsoDate(regIso);
                 slottedSchedule.push({
                   id: item.id,
                   title: item.title,
@@ -1441,10 +2057,10 @@ export default function NyayaFunctionalPages({
                   isPostponed,
                   priorityTier: tier,
                   dayNumber: dayOffset + 1,
-                  isoDate: toIsoDateOnly(slotDate),
+                  isoDate: regIso,
                   dateFormatted: formatIndianDate(slotDate.toISOString()),
-                  sessionLabel: activeSession.label,
-                  timeWindow: `${fmtMinsIST(cursorMin)} – ${fmtMinsIST(cursorMin + slotMinutes)} IST`,
+                  sessionLabel: allocatedReg.sessionLabel,
+                  timeWindow: allocatedReg.timeWindow,
                   durationMin: slotMinutes,
                 });
                 cursorMin += slotMinutes;
@@ -1467,10 +2083,21 @@ export default function NyayaFunctionalPages({
               ? Math.max(...slottedSchedule.map((s) => s.dayNumber))
               : 1;
 
-          // Build scrollable calendar dates across the planning horizon (e.g. 03/12/2026 .. 09/12/2026)
+          const primaryIsoDate = slottedSchedule[0]?.isoDate || toIsoDateOnly(safeBaseDate);
+          const activeIsoDate =
+            selectedScheduleDateStr && selectedScheduleDateStr.trim().length > 0
+              ? selectedScheduleDateStr
+              : primaryIsoDate;
+
+          const activeDateObj = new Date(`${activeIsoDate}T00:00:00`);
+          const stripAnchorDate = Number.isNaN(activeDateObj.getTime()) ? safeBaseDate : activeDateObj;
+          const stripStartDate =
+            stripAnchorDate < safeBaseDate ? safeBaseDate : stripAnchorDate;
+
+          // Build calendar dates starting from stripStartDate so jumping to 14/12/2026 or beyond shows it immediately
           const calendarStripDates = Array.from({ length: Math.max(7, searchHorizonDays) }, (_, i) => {
-            const d = new Date(safeBaseDate);
-            d.setDate(safeBaseDate.getDate() + i);
+            const d = new Date(stripStartDate);
+            d.setDate(stripStartDate.getDate() + i);
             const iso = toIsoDateOnly(d);
             const count = slottedSchedule.filter((s) => s.isoDate === iso).length;
             return {
@@ -1481,18 +2108,26 @@ export default function NyayaFunctionalPages({
             };
           });
 
-          const primaryIsoDate = slottedSchedule[0]?.isoDate || calendarStripDates[0].iso;
-          const activeIsoDate =
-            selectedScheduleDateStr && selectedScheduleDateStr.trim().length > 0
-              ? selectedScheduleDateStr
-              : primaryIsoDate;
-
           const activeDateIdx = Math.max(
             0,
             calendarStripDates.findIndex((d) => d.iso === activeIsoDate)
           );
-          const activeDateMeta = calendarStripDates[activeDateIdx] || calendarStripDates[0];
-          const dateSlots = slottedSchedule.filter((s) => s.isoDate === activeIsoDate);
+          const activeDateMeta =
+            calendarStripDates.find((d) => d.iso === activeIsoDate) || {
+              iso: activeIsoDate,
+              formatted: formatIndianDate(`${activeIsoDate}T00:00:00`),
+              weekday: new Date(`${activeIsoDate}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short" }),
+              count: slottedSchedule.filter((s) => s.isoDate === activeIsoDate).length,
+            };
+          const qSched = scheduleSearchQuery.trim().toLowerCase();
+          const dateSlots = slottedSchedule.filter((s) => {
+            if (!qSched) return s.isoDate === activeIsoDate;
+            return (
+              s.title.toLowerCase().includes(qSched) ||
+              s.id.toLowerCase().includes(qSched) ||
+              s.bench.toLowerCase().includes(qSched)
+            );
+          });
           const firstSlot = dateSlots[0] || slottedSchedule[0] || null;
 
           // Bench breakdown for inline Court Desk panel
@@ -1508,6 +2143,28 @@ export default function NyayaFunctionalPages({
                 : [...prev, caseIdStr]
             );
           };
+
+          const disposedCasesList = (() => {
+            const map = new Map<string, { id: string; title: string; outcome: string; prevailingParty: string }>();
+            for (const [k, rec] of Object.entries(closedCaseRecords || {})) {
+              if (!/^[0-9a-fA-F-]{32,36}$/i.test(k)) continue;
+              const key = k.toLowerCase();
+              const matched = realCases.find((rc: any) => String(rc?.id ?? "").toLowerCase() === key);
+              const isCur = currentCase && String((currentCase as any)?.id ?? "").toLowerCase() === key;
+              const title = matched
+                ? getReadableCaseName(matched)
+                : isCur
+                ? getReadableCaseName(currentCase)
+                : `Case ${k.slice(0, 8)}`;
+              map.set(key, {
+                id: k,
+                title,
+                outcome: rec?.outcome || "DISPOSED",
+                prevailingParty: rec?.prevailingParty || "Recorded on Order",
+              });
+            }
+            return Array.from(map.values());
+          })();
 
           return (
             <div className="space-y-4">
@@ -1536,6 +2193,17 @@ export default function NyayaFunctionalPages({
                   )}
                   <button
                     type="button"
+                    onClick={() => setShowClosedCasesPanel((v) => !v)}
+                    className={`rounded-xl border px-3 py-2 text-xs font-medium transition cursor-pointer ${
+                      showClosedCasesPanel
+                        ? "border-rose-400 bg-rose-500/20 text-rose-100"
+                        : "border-slate-700 bg-slate-900/90 text-slate-300 hover:border-slate-500"
+                    }`}
+                  >
+                    Closed
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setShowCourtDeskPanel((v) => !v)}
                     className={`rounded-xl border px-3.5 py-2 text-xs font-medium transition cursor-pointer ${
                       showCourtDeskPanel
@@ -1559,6 +2227,50 @@ export default function NyayaFunctionalPages({
                       Optimize Slots
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void executeHandler("Saving Hearing to PostgreSQL", async () => {
+                        const targetCaseId = String(currentCase?.id ?? caseId ?? "").trim();
+                        if (!targetCaseId) {
+                          throw new Error("Select a case before saving a hearing.");
+                        }
+                        const token =
+                          typeof window !== "undefined"
+                            ? window.localStorage.getItem("nyayagati_token") ||
+                              window.localStorage.getItem("access_token") ||
+                              ""
+                            : "";
+                        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+                        const hearingDate = activeIsoDate || new Date().toISOString().slice(0, 10);
+                        const res = await fetch(`${apiBase}/hearings/`, {
+                          method: "POST",
+                          headers: {
+                            "Content-Type": "application/json",
+                            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                          },
+                          body: JSON.stringify({
+                            case_id: targetCaseId,
+                            hearing_date: hearingDate,
+                            hearing_type: "FIRST_HEARING",
+                            status: "SCHEDULED",
+                            notes: `Listed via Bench & Courtroom Slot Scheduling (${firstSlot?.timeWindow || "10:05 AM – 10:35 AM IST"})`,
+                          }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                          throw new Error(data?.detail || `Failed to save hearing (${res.status})`);
+                        }
+                        setSavedHearingBanner(
+                          `Hearing saved to PostgreSQL for ${hearingDate} (Case ID: ${targetCaseId.slice(0, 8)}…)`
+                        );
+                        return data;
+                      })
+                    }
+                    className="rounded-xl bg-amber-400 hover:bg-amber-300 px-4 py-2 text-xs font-semibold text-slate-950 cursor-pointer"
+                  >
+                    Save Hearing ({activeIsoDate || "Today"})
+                  </button>
                 </div>
               </div>
 
@@ -1588,6 +2300,43 @@ export default function NyayaFunctionalPages({
                   </div>
                 </div>
               )}
+
+              {savedHearingBanner && (
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-xs text-emerald-200">
+                  <span>{savedHearingBanner}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSavedHearingBanner("")}
+                    className="text-[11px] text-emerald-300 hover:text-white cursor-pointer"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
+
+              {/* Case Search & Target Case Selector for Scheduling */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-800/85 bg-[#080e1a] p-2.5">
+                <div className="flex flex-1 min-w-[220px] items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-1.5">
+                  <span className="text-[11px] font-mono text-cyan-300 shrink-0">Search Case:</span>
+                  <input
+                    type="text"
+                    value={scheduleSearchQuery}
+                    onChange={(e) => setScheduleSearchQuery(e.target.value)}
+                    placeholder="Filter by title, CNR/Case No (e.g. Arun Gowda, NG-CRIM-2026-0001)..."
+                    className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                  />
+                  {scheduleSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setScheduleSearchQuery("")}
+                      className="text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+              </div>
 
               {/* Court Sitting Hours Selector */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800/85 bg-[#080e1a] p-2.5">
@@ -1633,18 +2382,6 @@ export default function NyayaFunctionalPages({
 
               {/* Horizontal Calendar Date Scroller (actual DD/MM/YYYY dates) */}
               <div className="flex items-center gap-2 rounded-2xl border border-slate-800/85 bg-[#080e1a] p-2.5">
-                <button
-                  type="button"
-                  disabled={activeDateIdx <= 0}
-                  onClick={() => {
-                    const prev = calendarStripDates[Math.max(0, activeDateIdx - 1)];
-                    if (prev) setSelectedScheduleDateStr(prev.iso);
-                  }}
-                  className="rounded-xl border border-slate-800 bg-slate-900/80 px-2.5 py-2 text-xs text-slate-300 disabled:opacity-40 hover:border-slate-600 shrink-0 cursor-pointer"
-                >
-                  ←
-                </button>
-
                 <div className="flex items-center gap-2 overflow-x-auto py-0.5 flex-1">
                   {calendarStripDates.map((dItem) => {
                     const isSelected = dItem.iso === activeIsoDate;
@@ -1671,18 +2408,45 @@ export default function NyayaFunctionalPages({
                   })}
                 </div>
 
-                <button
-                  type="button"
-                  disabled={activeDateIdx >= calendarStripDates.length - 1}
-                  onClick={() => {
-                    const next =
-                      calendarStripDates[Math.min(calendarStripDates.length - 1, activeDateIdx + 1)];
-                    if (next) setSelectedScheduleDateStr(next.iso);
-                  }}
-                  className="rounded-xl border border-slate-800 bg-slate-900/80 px-2.5 py-2 text-xs text-slate-300 disabled:opacity-40 hover:border-slate-600 shrink-0 cursor-pointer"
-                >
-                  →
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedScheduleDateStr(toIsoDateOnly(safeBaseDate))}
+                    className="rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-2 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25 transition cursor-pointer"
+                  >
+                    Today
+                  </button>
+                  <select
+                    aria-label="Jump to adjournment or sitting date"
+                    value={
+                      ["2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28", "2027-01-07"].includes(activeIsoDate)
+                        ? activeIsoDate
+                        : "CUSTOM"
+                    }
+                    onChange={(e) => {
+                      if (e.target.value !== "CUSTOM") {
+                        setSelectedScheduleDateStr(e.target.value);
+                      }
+                    }}
+                    className="rounded-xl border border-slate-700 bg-slate-900/90 px-2.5 py-2 text-xs text-slate-100 font-mono focus:outline-none cursor-pointer"
+                  >
+                    <option value="2026-12-07">07/12/2026 (Today)</option>
+                    <option value="2026-12-14">14/12/2026 (+1 wk)</option>
+                    <option value="2026-12-21">21/12/2026 (+2 wks)</option>
+                    <option value="2026-12-28">28/12/2026 (+3 wks)</option>
+                    <option value="2027-01-07">07/01/2027 (+1 mo)</option>
+                    <option value="CUSTOM">Custom Date...</option>
+                  </select>
+                  <input
+                    type="date"
+                    aria-label="Custom calendar date"
+                    value={activeIsoDate}
+                    onChange={(e) => {
+                      if (e.target.value) setSelectedScheduleDateStr(e.target.value);
+                    }}
+                    className="rounded-xl border border-slate-700 bg-slate-900/90 px-2 py-1.5 text-xs text-amber-200 font-mono focus:outline-none cursor-pointer"
+                  />
+                </div>
               </div>
 
               {/* 3 Summary Cards */}
@@ -1774,7 +2538,34 @@ export default function NyayaFunctionalPages({
                               <span>Resuming {slot.sessionLabel}</span>
                             </div>
                           )}
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 hover:bg-slate-900/45 transition">
+                          <div
+                            onClick={() => {
+                              const found = realCases.find(
+                                (c: any) => String(c?.id) === String(slot.id)
+                              );
+                              const nextCaseObj = found || {
+                                id: slot.id,
+                                title: slot.title,
+                                case_number: slot.id,
+                                case_type: slot.caseType,
+                                bench: slot.bench,
+                                status: "PENDING",
+                              };
+                              setAdHocSelectedCase(nextCaseObj);
+                              setExplicitScheduleCaseId(String(slot.id));
+                              setCaseId(String(slot.id));
+                              if (onSelectCase) onSelectCase(nextCaseObj);
+                              if (typeof window !== "undefined") {
+                                try {
+                                  const rawMap = JSON.parse(localStorage.getItem("nyaya_gati_adjourned_dates") || "{}");
+                                  if (rawMap[String(slot.id)]) setPostponeDate(String(rawMap[String(slot.id)]));
+                                } catch {}
+                              }
+                            }}
+                            className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 hover:bg-slate-900/45 transition cursor-pointer ${
+                              String(currentCase?.id ?? caseId) === String(slot.id) ? "bg-cyan-500/5 border-l-2 border-l-cyan-400" : ""
+                            }`}
+                          >
                             <div className="flex items-start sm:items-center gap-3.5">
                               <div className="min-w-[172px] rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-2">
                                 <div className="text-xs font-bold font-mono text-emerald-300">
@@ -1810,7 +2601,68 @@ export default function NyayaFunctionalPages({
                             <div className="flex items-center gap-2 shrink-0">
                               <button
                                 type="button"
-                                onClick={() => togglePostpone(slot.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const found = realCases.find(
+                                    (c: any) => String(c?.id) === String(slot.id)
+                                  );
+                                  const targetObj = found || {
+                                    id: slot.id,
+                                    title: slot.title,
+                                    case_number: slot.id,
+                                    case_type: slot.caseType,
+                                    bench: slot.bench,
+                                    status: "PENDING",
+                                  };
+                                  setAdHocSelectedCase(targetObj);
+                                  setExplicitScheduleCaseId(String(slot.id));
+                                  setCaseId(String(slot.id));
+                                  if (onSelectCase) onSelectCase(targetObj);
+
+                                  const curDayDt = new Date(`${activeIsoDate || "2026-12-07"}T00:00:00`);
+                                  curDayDt.setDate(curDayDt.getDate() + 1);
+                                  const tomorrowIso = toIsoDateOnly(curDayDt);
+
+                                  if (slot.isPostponed) {
+                                    if (typeof window !== "undefined") {
+                                      try {
+                                        const rawMap = JSON.parse(localStorage.getItem("nyaya_gati_adjourned_dates") || "{}");
+                                        delete rawMap[String(slot.id)];
+                                        localStorage.setItem("nyaya_gati_adjourned_dates", JSON.stringify(rawMap));
+                                      } catch {}
+                                    }
+                                    setPostponedCaseIds((prev) => prev.filter((x) => x !== String(slot.id)));
+                                    setTimelineCaseHearings((prev: any[]) =>
+                                      prev.filter(
+                                        (h: any) =>
+                                          !(
+                                            String(h?.case_id ?? "") === String(slot.id) &&
+                                            String(h?.status ?? "").toUpperCase() === "SCHEDULED" &&
+                                            String(h?.hearing_date ?? "").slice(0, 10) === String(slot.isoDate)
+                                          )
+                                      )
+                                    );
+                                    setSelectedScheduleDateStr(toIsoDateOnly(safeBaseDate));
+                                    setScheduleSyncTick((t) => t + 1);
+                                    setSavedHearingBanner(`Restored ${slot.title} back to the active cause list.`);
+                                    return;
+                                  }
+
+                                  if (typeof window !== "undefined") {
+                                    try {
+                                      const rawMap = JSON.parse(localStorage.getItem("nyaya_gati_adjourned_dates") || "{}");
+                                      rawMap[String(slot.id)] = tomorrowIso;
+                                      localStorage.setItem("nyaya_gati_adjourned_dates", JSON.stringify(rawMap));
+                                    } catch {}
+                                  }
+                                  setPostponedCaseIds((prev) =>
+                                    prev.includes(String(slot.id)) ? prev : [...prev, String(slot.id)]
+                                  );
+                                  setScheduleSyncTick((t) => t + 1);
+                                  setSavedHearingBanner(
+                                    `Postponed ${slot.title} to tomorrow (${formatIndianDate(`${tomorrowIso}T00:00:00`)}) and re-balanced the queue.`
+                                  );
+                                }}
                                 className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
                                   slot.isPostponed
                                     ? "border-amber-400/40 bg-amber-500/15 text-amber-200"
@@ -1827,7 +2679,596 @@ export default function NyayaFunctionalPages({
                   </div>
                 )}
               </div>
+
+              {showClosedCasesPanel && (
+                <div className="rounded-2xl border border-rose-500/30 bg-[#080e1a] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-rose-300">
+                        Disposed Matters &amp; Judicial Reopen Desk
+                      </div>
+                      <div className="text-sm font-semibold text-slate-100">
+                        Closed Cases — Solid Evidence Upload &amp; Judge Reopen
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1 text-xs text-amber-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={judgeOverrideForReopen}
+                        onChange={(e) => setJudgeOverrideForReopen(e.target.checked)}
+                      />
+                      Judge Bench Authorization
+                    </label>
+                  </div>
+
+                  {(() => {
+                    const disposedEntries = disposedCasesList;
+                                        if (disposedEntries.length === 0) {
+                      return (
+                        <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-3 space-y-2 text-xs">
+                          <div className="text-slate-400">
+                            No closed/disposed cases recorded yet. You can also stage a PDF / evidence exhibit below before reopening a disposed matter:
+                          </div>
+                          <label className="flex flex-col gap-1 text-[11px] text-slate-400">
+                            <span>Upload Solid Evidence / PDF Exhibit</span>
+                            <input
+                              type="file"
+                              accept=".pdf,application/pdf,image/*"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) {
+                                  setReopenEvidenceFiles((prev) => ({
+                                    ...prev,
+                                    __staged__: f.name,
+                                  }));
+                                }
+                              }}
+                              className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200 file:mr-2 file:rounded file:border-0 file:bg-cyan-500/20 file:px-2 file:py-0.5 file:text-[11px] file:text-cyan-200"
+                            />
+                            {reopenEvidenceFiles.__staged__ && (
+                              <span className="text-[10px] font-mono text-emerald-300">
+                                Attached exhibit: {reopenEvidenceFiles.__staged__}
+                              </span>
+                            )}
+                          </label>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div className="space-y-2.5">
+                        {disposedEntries.map((entry) => {
+                          const uploadedFileName = reopenEvidenceFiles[entry.id] || "";
+                          const hasEvidence =
+                            reopenEvidenceNote.trim().length >= 8 || Boolean(uploadedFileName);
+                          const canReopen = judgeOverrideForReopen && hasEvidence && !actionBusy;
+
+                          return (
+                            <div
+                              key={entry.id}
+                              className="rounded-xl border border-slate-800 bg-slate-950/75 p-3 space-y-2.5 text-xs"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <div className="font-semibold text-slate-100">{entry.title}</div>
+                                  <div className="text-[11px] text-slate-400 font-mono">
+                                    ID: {entry.id} · Verdict: {entry.outcome} · Prevailing: {entry.prevailingParty}
+                                  </div>
+                                </div>
+                                <span className="rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-mono text-rose-200">
+                                  CLOSED (DISPOSED)
+                                </span>
+                              </div>
+
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                <label className="flex flex-col gap-1 text-[11px] text-slate-400">
+                                  <span>Upload Solid Evidence / Exhibit File</span>
+                                  <input
+                                    type="file"
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0];
+                                      if (f) {
+                                        setReopenEvidenceFiles((prev) => ({
+                                          ...prev,
+                                          [entry.id]: f.name,
+                                        }));
+                                      }
+                                    }}
+                                    className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200 file:mr-2 file:rounded file:border-0 file:bg-cyan-500/20 file:px-2 file:py-0.5 file:text-[11px] file:text-cyan-200"
+                                  />
+                                  {uploadedFileName && (
+                                    <span className="text-[10px] font-mono text-emerald-300">
+                                      Attached exhibit: {uploadedFileName}
+                                    </span>
+                                  )}
+                                </label>
+
+                                <label className="flex flex-col gap-1 text-[11px] text-slate-400">
+                                  <span>Solid Evidence Basis for Reopen</span>
+                                  <input
+                                    type="text"
+                                    value={reopenEvidenceNote}
+                                    onChange={(e) => setReopenEvidenceNote(e.target.value)}
+                                    placeholder="Describe new/solid evidence justifying reopen..."
+                                    className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                                  />
+                                </label>
+                              </div>
+
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  disabled={!canReopen}
+                                  onClick={async () => {
+                                    setActionBusy(true);
+                                    try {
+                                      const token =
+                                        typeof window !== "undefined"
+                                          ? localStorage.getItem("access_token") || localStorage.getItem("token") || ""
+                                          : "";
+                                      const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+                                      const headers: Record<string, string> = {
+                                        "Content-Type": "application/json",
+                                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                                      };
+                                      const res = await fetch(`${apiBase}/cases/${entry.id}`, {
+                                        method: "PUT",
+                                        headers,
+                                        body: JSON.stringify({ status: "PENDING" }),
+                                      });
+                                      if (res.ok) {
+                                        const reopened = await res.json();
+                                        const nextClosed = { ...closedCaseRecords };
+                                        delete nextClosed[entry.id];
+                                        const tLow = entry.title.trim().toLowerCase();
+                                        if (tLow) delete nextClosed[tLow];
+                                        setClosedCaseRecords(nextClosed);
+                                        if (typeof window !== "undefined") {
+                                          try {
+                                            localStorage.setItem("nyaya_gati_closed_cases", JSON.stringify(nextClosed));
+                                          } catch {}
+                                        }
+                                        setReopenEvidenceNote("");
+                                        if (onSelectCase) onSelectCase({ ...reopened, status: "PENDING" });
+                                        setSavedHearingBanner(
+                                          `Reopened ${entry.title} by Judge order on solid evidence.`
+                                        );
+                                      }
+                                    } finally {
+                                      setActionBusy(false);
+                                    }
+                                  }}
+                                  className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                  {!judgeOverrideForReopen
+                                    ? "Check Judge Bench Authorization"
+                                    : !hasEvidence
+                                    ? "Upload Exhibit or Enter Evidence Basis"
+                                    : actionBusy
+                                    ? "Reopening..."
+                                    : "Judge Reopen Case"}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {/* Act II & Finale: Evidence Dossier, Hearing Postponement & Case Disposal / Verdict */}
+              {dateSlots.length > 0 && !isItemClosed(currentCase?.id, currentCase?.title || getReadableCaseName(currentCase)) && (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                {/* 1. Evidence & Exhibits Dossier */}
+                <div className="rounded-2xl border border-slate-800/85 bg-[#080e1a] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
+                        Case Evidence &amp; Exhibits
+                      </div>
+                      <div className="text-sm font-semibold text-slate-100">
+                        {getReadableCaseName(currentCase)}
+                      </div>
+                    </div>
+                    <span className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-mono text-cyan-200">
+                      {caseDocuments.length} item(s)
+                    </span>
+                  </div>
+
+                  {caseDocuments.length === 0 ? (
+                    <div className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-3 text-xs text-slate-400">
+                      No additional exhibits uploaded yet for this case. New evidence submitted via document upload appears here for judicial review.
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                      {caseDocuments.map((doc: any, idx: number) => (
+                        <div
+                          key={String(doc?.id || idx)}
+                          className="rounded-xl border border-slate-800/80 bg-slate-950/75 p-2.5 text-xs space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-100 truncate">
+                              {doc?.title || doc?.file_name || doc?.document_type || `Exhibit #${idx + 1}`}
+                            </span>
+                            <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-amber-300">
+                              {String(doc?.document_type || "EVIDENCE")}
+                            </span>
+                          </div>
+                          {doc?.uploaded_at && (
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              Filed: {formatIndianDate(doc.uploaded_at)}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Postpone / Adjourn Current Hearing */}
+                <div className="rounded-2xl border border-slate-800/85 bg-[#080e1a] p-4 space-y-3">
+                  <div>
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-amber-300">
+                      Adjournment & Next Sitting
+                    </div>
+                    <div className="text-sm font-semibold text-slate-100">
+                      {getReadableCaseName(currentCase)}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      Marks active hearing ADJOURNED, increments adjournments, and books the next hearing date.
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 text-xs">
+                    <label className="block text-[11px] text-slate-400">Next Hearing Date</label>
+                    <input
+                      type="date"
+                      value={postponeDate}
+                      onChange={(e) => setPostponeDate(e.target.value)}
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-100 font-mono"
+                    />
+                    <label className="block text-[11px] text-slate-400">Adjournment Reason / Court Order Note</label>
+                    <input
+                      type="text"
+                      value={postponeReason}
+                      onChange={(e) => setPostponeReason(e.target.value)}
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-100"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={async () => {
+                      const targetId = String(currentCase?.id ?? caseId ?? "").trim();
+                      if (!postponeDate) {
+                        setSavedHearingBanner("Please choose a valid Next Hearing Date before postponing.");
+                        return;
+                      }
+                      setActionBusy(true);
+                      try {
+                        const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || localStorage.getItem("token") || "" : "";
+                        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+                        const headers: Record<string, string> = {
+                          "Content-Type": "application/json",
+                          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        };
+                        const syntheticHearing = {
+                          id: `adj-${Date.now()}`,
+                          case_id: targetId,
+                          hearing_date: postponeDate,
+                          hearing_type: "REGULAR",
+                          status: "SCHEDULED",
+                          notes: `Rescheduled after adjournment: ${postponeReason}`,
+                        };
+                        if (/^[0-9a-fA-F-]{36}$/.test(targetId)) {
+                          const existing = timelineCaseHearings.find(
+                            (h: any) => String(h?.status || "").toUpperCase() === "SCHEDULED"
+                          ) || timelineCaseHearings[0];
+                          if (existing?.id && /^[0-9a-fA-F-]{36}$/.test(String(existing.id))) {
+                            await fetch(`${apiBase}/hearings/${existing.id}`, {
+                              method: "PUT",
+                              headers,
+                              body: JSON.stringify({
+                                status: "ADJOURNED",
+                                outcome: "ADJOURNED",
+                                notes: postponeReason,
+                              }),
+                            }).catch(() => {});
+                          }
+                          const createRes = await fetch(`${apiBase}/hearings/`, {
+                            method: "POST",
+                            headers,
+                            body: JSON.stringify({
+                              case_id: targetId,
+                              hearing_date: postponeDate,
+                              hearing_type: "REGULAR",
+                              status: "SCHEDULED",
+                              notes: `Rescheduled after adjournment: ${postponeReason}`,
+                            }),
+                          });
+                          if (createRes.ok) {
+                            const created = await createRes.json().catch(() => syntheticHearing);
+                            setTimelineCaseHearings((prev: any[]) => [
+                              ...prev.map((h: any) =>
+                                String(h?.id) === String(existing?.id)
+                                  ? { ...h, status: "ADJOURNED", outcome: "ADJOURNED", notes: postponeReason }
+                                  : h
+                              ),
+                              created,
+                            ]);
+                          } else {
+                            const errText = await createRes.text().catch(() => "");
+                            setTimelineCaseHearings((prev: any[]) => [...prev, syntheticHearing]);
+                            setSavedHearingBanner(
+                              `Local schedule updated to ${formatIndianDate(postponeDate)} (API ${createRes.status}: ${errText || "check auth/session"}).`
+                            );
+                            return;
+                          }
+                        } else {
+                          setTimelineCaseHearings((prev: any[]) => [...prev, syntheticHearing]);
+                        }
+                        if (postponeDate) {
+                          setSelectedScheduleDateStr(postponeDate);
+                          if (typeof window !== "undefined" && targetId) {
+                            try {
+                              const rawMap = JSON.parse(localStorage.getItem("nyaya_gati_adjourned_dates") || "{}");
+                              rawMap[targetId] = postponeDate;
+                              localStorage.setItem("nyaya_gati_adjourned_dates", JSON.stringify(rawMap));
+                            } catch {}
+                          }
+                        }
+                        setSavedHearingBanner(
+                          `Hearing adjourned; next sitting scheduled on ${formatIndianDate(postponeDate)} for ${getReadableCaseName(currentCase)}.`
+                        );
+                      } catch (err: any) {
+                        setSavedHearingBanner(
+                          `Postpone action encountered an error: ${String(err?.message || err || "Network error")}`
+                        );
+                      } finally {
+                        setActionBusy(false);
+                      }
+                    }}
+                    className="w-full rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 transition cursor-pointer disabled:opacity-50"
+                  >
+                    {actionBusy ? "Recording Adjournment..." : "Adjourn & Schedule Next Date"}
+                  </button>
+                  {savedHearingBanner && (
+                    <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-100">
+                      {savedHearingBanner}
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Final Judgment & Case Closure (Who Won / Disposed) */}
+                <div className="rounded-2xl border border-slate-800/85 bg-[#080e1a] p-4 space-y-3">
+                  <div>
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-300">
+                      Final Judgment &amp; Closure
+                    </div>
+                    <div className="text-sm font-semibold text-slate-100">
+                      {getReadableCaseName(currentCase)}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      Sets case status to DISPOSED and records the final order &amp; winner on the hearing record.
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 text-xs">
+                    <label className="block text-[11px] text-slate-400">Verdict / Outcome</label>
+                    <select
+                      value={finalOutcome}
+                      onChange={(e) => setFinalOutcome(e.target.value)}
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-100"
+                    >
+                      <option value="PETITION_ALLOWED">Petition Allowed / Relief Granted</option>
+                      <option value="ACQUITTED_OR_DISMISSED">Acquitted / Claim Dismissed</option>
+                      <option value="CONVICTED_OR_DECREED">Convicted / Decree Passed</option>
+                      <option value="COMPROMISED_OR_SETTLED">Settled / Disposed by Order</option>
+                    </select>
+                    <label className="block text-[11px] text-slate-400">Prevailing Party / Winner</label>
+                    <input
+                      type="text"
+                      value={prevailingParty}
+                      onChange={(e) => setPrevailingParty(e.target.value)}
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-100"
+                    />
+                    <label className="block text-[11px] text-slate-400">Final Order Summary</label>
+                    <input
+                      type="text"
+                      value={finalOrderNotes}
+                      onChange={(e) => setFinalOrderNotes(e.target.value)}
+                      className="w-full rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-100"
+                    />
+                  </div>
+
+                  {(() => {
+                    const cidStr = String(currentCase?.id ?? caseId ?? "").trim();
+                    const curTitleLow = String(currentCase?.title ?? getReadableCaseName(currentCase) ?? "").trim().toLowerCase();
+                    const isClosedEverywhere =
+                      String(currentCase?.status ?? "").toUpperCase() === "DISPOSED" ||
+                      String(currentCase?.status ?? "").toUpperCase() === "CLOSED" ||
+                      Boolean(cidStr && closedCaseRecords[cidStr]) ||
+                      Boolean(curTitleLow && closedCaseRecords[curTitleLow]);
+                    const storedVerdict = cidStr ? closedCaseRecords[cidStr] : undefined;
+                    const normalizedRole = String(
+                      (currentCase as any)?.user_role ||
+                        (typeof window !== "undefined" ? localStorage.getItem("user_role") || localStorage.getItem("role") || "" : "")
+                    ).toUpperCase();
+                    const isJudgeAuthorized = normalizedRole.includes("JUDGE") || judgeOverrideForReopen;
+                    const hasSolidEvidence =
+                      reopenEvidenceNote.trim().length >= 8 || caseDocuments.length > 0;
+
+                    if (isClosedEverywhere) {
+                      return (
+                        <div className="space-y-2.5 rounded-xl border border-rose-400/30 bg-rose-950/20 p-3 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-rose-200">Case Closed (DISPOSED)</span>
+                            <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-mono text-rose-200">
+                              LOCKED
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-300">
+                            Verdict: {storedVerdict?.outcome || finalOutcome} · Prevailing Party:{" "}
+                            {storedVerdict?.prevailingParty || prevailingParty}
+                          </div>
+                          <div className="border-t border-slate-800/80 pt-2 space-y-2">
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-amber-200">
+                              <span>Judge-Only Reopen (Solid Evidence Required)</span>
+                              <label className="flex items-center gap-1 cursor-pointer text-[10px] text-slate-300">
+                                <input
+                                  type="checkbox"
+                                  checked={judgeOverrideForReopen}
+                                  onChange={(e) => setJudgeOverrideForReopen(e.target.checked)}
+                                />
+                                Judge Bench
+                              </label>
+                            </div>
+                            <input
+                              type="text"
+                              value={reopenEvidenceNote}
+                              onChange={(e) => setReopenEvidenceNote(e.target.value)}
+                              placeholder="Cite solid/new evidence or exhibit basis for reopen request..."
+                              className="w-full rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1.5 text-[11px] text-slate-100"
+                            />
+                            <button
+                              type="button"
+                              disabled={actionBusy || !isJudgeAuthorized || !hasSolidEvidence}
+                              onClick={async () => {
+                                if (!/^[0-9a-fA-F-]{36}$/.test(cidStr)) return;
+                                setActionBusy(true);
+                                try {
+                                  const token =
+                                    typeof window !== "undefined"
+                                      ? localStorage.getItem("access_token") || localStorage.getItem("token") || ""
+                                      : "";
+                                  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+                                  const headers: Record<string, string> = {
+                                    "Content-Type": "application/json",
+                                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                                  };
+                                  const res = await fetch(`${apiBase}/cases/${cidStr}`, {
+                                    method: "PUT",
+                                    headers,
+                                    body: JSON.stringify({ status: "PENDING" }),
+                                  });
+                                  if (res.ok) {
+                                    const reopened = await res.json();
+                                    const nextClosed = { ...closedCaseRecords };
+                                    delete nextClosed[cidStr];
+                                    if (curTitleLow) delete nextClosed[curTitleLow];
+                                    setClosedCaseRecords(nextClosed);
+                                    if (typeof window !== "undefined") {
+                                      try {
+                                        localStorage.setItem("nyaya_gati_closed_cases", JSON.stringify(nextClosed));
+                                      } catch {}
+                                    }
+                                    setReopenEvidenceNote("");
+                                    if (onSelectCase) onSelectCase({ ...reopened, status: "PENDING" });
+                                    setSavedHearingBanner(
+                                      `Case reopened by Judge on solid evidence basis.`
+                                    );
+                                  }
+                                } finally {
+                                  setActionBusy(false);
+                                }
+                              }}
+                              className="w-full rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              {!isJudgeAuthorized
+                                ? "Judge Authorization Required to Reopen"
+                                : !hasSolidEvidence
+                                ? "Provide Solid Evidence Request to Reopen"
+                                : actionBusy
+                                ? "Reopening Case..."
+                                : "Reopen Case on Solid Evidence"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={async () => {
+                          const targetId = String(currentCase?.id ?? caseId ?? "").trim();
+                          if (!/^[0-9a-fA-F-]{36}$/.test(targetId)) {
+                            setSavedHearingBanner("Select a persisted database case UUID first to close a case.");
+                            return;
+                          }
+                          setActionBusy(true);
+                          try {
+                            const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || localStorage.getItem("token") || "" : "";
+                            const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+                            const headers: Record<string, string> = {
+                              "Content-Type": "application/json",
+                              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                            };
+                            const caseRes = await fetch(`${apiBase}/cases/${targetId}`, {
+                              method: "PUT",
+                              headers,
+                              body: JSON.stringify({ status: "DISPOSED" }),
+                            });
+                            const existing = timelineCaseHearings.find(
+                              (h: any) => String(h?.status || "").toUpperCase() === "SCHEDULED"
+                            ) || timelineCaseHearings[0];
+                            if (existing?.id) {
+                              await fetch(`${apiBase}/hearings/${existing.id}`, {
+                                method: "PUT",
+                                headers,
+                                body: JSON.stringify({
+                                  status: "COMPLETED",
+                                  outcome: `${finalOutcome} (Prevailing Party: ${prevailingParty})`,
+                                  notes: `${finalOrderNotes} — Winner/Prevailing Party: ${prevailingParty}`,
+                                }),
+                              });
+                            }
+                            if (caseRes.ok) {
+                              const updatedCase = await caseRes.json();
+                              const normalizedTargetId = String(updatedCase?.id || targetId || "").trim();
+                              const nextClosed = {
+                                ...closedCaseRecords,
+                                [normalizedTargetId]: {
+                                  outcome: finalOutcome,
+                                  prevailingParty,
+                                  notes: finalOrderNotes,
+                                  closedAt: new Date().toISOString(),
+                                },
+                              };
+                              setClosedCaseRecords(nextClosed);
+                              setPostponedCaseIds((prev) => prev.filter((x) => x !== normalizedTargetId && x !== targetId));
+                              if (typeof window !== "undefined") {
+                                try {
+                                  localStorage.setItem("nyaya_gati_closed_cases", JSON.stringify(nextClosed));
+                                } catch {}
+                              }
+                              if (onSelectCase) onSelectCase({ ...updatedCase, status: "DISPOSED" });
+                              setSavedHearingBanner(
+                                `Case marked DISPOSED · Prevailing Party: ${prevailingParty} (${finalOutcome}).`
+                              );
+                            } else {
+                              const errText = await caseRes.text();
+                              setSavedHearingBanner(`Close case failed (${caseRes.status}): ${errText}`);
+                            }
+                          } finally {
+                            setActionBusy(false);
+                          }
+                        }}
+                        className="w-full rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition cursor-pointer disabled:opacity-50"
+                      >
+                        {actionBusy ? "Closing Case..." : "Close Case & Record Verdict"}
+                      </button>
+                    );
+                  })()}
+                </div>
+              </div>
+                          )}
             </div>
+
           );
         })()}
         {/* EARLY WARNINGS */}
@@ -2335,7 +3776,8 @@ export default function NyayaFunctionalPages({
             activeTargetCase?.urgency_score !== undefined &&
             activeTargetCase?.urgency_score !== null &&
             activeTargetCase?.urgency_score !== "";
-          const rawUrgency = hasCustomUrgency ? Number(activeTargetCase.urgency_score) : 65;
+          const defaultUrgency = String(activeTargetCase?.case_type || "").toUpperCase() === "CRIMINAL" ? 90 : 75;
+          const rawUrgency = hasCustomUrgency ? Number(activeTargetCase.urgency_score) : defaultUrgency;
           const urgencyVal = Number.isFinite(rawUrgency)
             ? Math.max(1, Math.min(100, Math.round(rawUrgency)))
             : 65;
@@ -2380,7 +3822,11 @@ export default function NyayaFunctionalPages({
             : "Not listed in record";
           const hearingDateText = activeTargetCase?.next_hearing_date
             ? formatIndianDate(activeTargetCase.next_hearing_date)
-            : "Awaiting slot assignment";
+            : timelineCaseHearings[0]?.hearing_date
+              ? formatIndianDate(timelineCaseHearings[0].hearing_date)
+              : currentCase?.next_hearing_date
+                ? formatIndianDate(currentCase.next_hearing_date)
+                : "Awaiting slot assignment";
           const claimText = activeTargetCase?.claim_amount
             ? formatINR(Number(activeTargetCase.claim_amount))
             : "Not specified";
@@ -2586,7 +4032,7 @@ export default function NyayaFunctionalPages({
                     <strong>What it means:</strong> How time-sensitive or urgent this case is (for example, bail, injunctions, or urgent relief).{" "}
                     {hasCustomUrgency
                       ? `This case has an urgency score of ${urgencyVal}/100 in its record.`
-                      : `No custom urgency score was set on this case, so the system uses the neutral default of 65/100.`}
+                      : `Derived from the ${String(activeTargetCase?.case_type || "STANDARD").toUpperCase()} docket baseline (${urgencyVal}/100).`}
                   </p>
                 </div>
 
@@ -3440,6 +4886,166 @@ export default function NyayaFunctionalPages({
                     <div className="text-[11px] text-slate-400">
                       {sampleAdj} adjournments {sampleFlaggedDelay ? "meets or exceeds" : "is below"} your {adjLimit}-adjournment limit
                     </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+        {activeSection === "documents" && (() => {
+          const activeDocCase =
+            realCases.find((c) => String(c?.id) === String(caseId)) ||
+            selectedCase ||
+            realCases[0] ||
+            null;
+          const docCaseKey = String(activeDocCase?.id ?? "default");
+          const defaultReadyMap: Record<string, boolean> = {
+            vakalatnama: true,
+            pleadings: Boolean(activeDocCase?.title),
+            evidence: Number(activeDocCase?.adjournments ?? 0) < 3,
+            "hearing-note": true,
+          };
+          const checklistItems = [
+            {
+              id: "vakalatnama",
+              title: "Vakalatnama & Party Authorization",
+              detail: "Signed counsel authorization and party identity verification on record.",
+            },
+            {
+              id: "pleadings",
+              title: "Plaint / Written Statement & Chronology",
+              detail: "Indexed dates, relief sought, and statutory sections formatted for bench filing.",
+            },
+            {
+              id: "evidence",
+              title: "Documentary Exhibits & Precedent Citations",
+              detail: "Supporting annexures and matched Indian case-law citations.",
+            },
+            {
+              id: "hearing-note",
+              title: "Oral Argument & Adjournment Prevention Note",
+              detail: "Concise 1-page issue note prepared ahead of the next scheduled IST listing.",
+            },
+          ];
+
+          const isItemReady = (itemId: string) => {
+            const overrideKey = `${docCaseKey}:${itemId}`;
+            if (Object.prototype.hasOwnProperty.call(briefChecks, overrideKey)) {
+              return Boolean(briefChecks[overrideKey]);
+            }
+            return Boolean(defaultReadyMap[itemId]);
+          };
+
+          const toggleItem = (itemId: string) => {
+            const overrideKey = `${docCaseKey}:${itemId}`;
+            setBriefChecks((prev) => ({
+              ...prev,
+              [overrideKey]: !isItemReady(itemId),
+            }));
+          };
+
+          const currentBriefNote = briefNotes[docCaseKey] ?? "";
+
+          return (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-amber-400/25 bg-[#080e1a] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3.5">
+                  <div>
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-amber-300">
+                      Counsel Brief &amp; Filing Readiness
+                    </div>
+                    <h2 className="text-base font-bold text-slate-50 mt-0.5">
+                      {activeDocCase ? getReadableCaseName(activeDocCase) : "Select an Assigned Matter"}
+                    </h2>
+                  </div>
+                  {realCases.length > 0 && (
+                    <select
+                      value={String(activeDocCase?.id ?? "")}
+                      onChange={(e) => {
+                        const found = realCases.find((c) => String(c?.id) === e.target.value);
+                        setCaseId(e.target.value);
+                        if (found && onSelectCase) onSelectCase(found);
+                      }}
+                      className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-amber-400 focus:outline-none max-w-[300px]"
+                    >
+                      {realCases.map((item: any) => (
+                        <option key={String(item?.id)} value={String(item?.id)}>
+                          {getReadableCaseName(item)} ({formatCNR(item?.id)})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  {checklistItems.map((item) => {
+                    const ready = isItemReady(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        className="rounded-xl border border-slate-800/85 bg-[#0b1322] p-3.5 flex items-start justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <div className="font-semibold text-slate-100">{item.title}</div>
+                          <p className="text-slate-400 leading-relaxed">{item.detail}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleItem(item.id)}
+                          className={`shrink-0 rounded-md px-2.5 py-1 text-[10px] font-mono border cursor-pointer transition ${
+                            ready
+                              ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                              : "border-amber-400/35 bg-amber-500/15 text-amber-200"
+                          }`}
+                        >
+                          {ready ? "READY" : "REVIEW"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="rounded-xl border border-slate-800/85 bg-[#070c17] p-4 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-cyan-300">
+                      Counsel Brief &amp; Oral Argument Note
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      {briefSavedAt ? `Saved ${briefSavedAt}` : "Draft"}
+                    </span>
+                  </div>
+                  <p className="text-slate-300 leading-relaxed">
+                    {activeDocCase?.description ||
+                      activeDocCase?.summary ||
+                      "Docket record verified. Toggle readiness badges above or draft your argument points below."}
+                  </p>
+                  <textarea
+                    rows={3}
+                    value={currentBriefNote}
+                    onChange={(e) =>
+                      setBriefNotes((prev) => ({
+                        ...prev,
+                        [docCaseKey]: e.target.value,
+                      }))
+                    }
+                    placeholder="Write key submissions, relief points, or precedent citations for this hearing..."
+                    className="w-full rounded-xl border border-slate-700/80 bg-[#0b1322] p-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBriefSavedAt(
+                          new Date().toLocaleTimeString("en-IN", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          }) + " IST"
+                        )
+                      }
+                      className="rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 px-3 py-1.5 text-[11px] font-medium text-amber-200 cursor-pointer"
+                    >
+                      Save Brief Note
+                    </button>
                   </div>
                 </div>
               </div>

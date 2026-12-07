@@ -9,7 +9,7 @@ class CaseType(str,Enum):
     CRIMINAL = "CRIMINAL"
 
 class CaseCreateRequest(BaseModel):
-    case_number: str = Field(min_length=1, max_length=50)
+    case_number: str | None = Field(default=None, max_length=50)
     title: str = Field(min_length=1, max_length=500)
     case_type: CaseType
     category: str | None = Field(default=None, max_length=100)

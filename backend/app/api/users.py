@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from backend.app.auth.permissions import require_permission
 from backend.app.db.session import get_db
 from backend.app.models.user import User
-from backend.app.schemas.rbac import Permission
+from backend.app.schemas.rbac import Permission, UserRole, normalize_role
 from backend.app.schemas.user import UserCreateRequest, UserResponse
 from backend.app.services.audit_log_service import AuditLogService
 from backend.app.services.user_service import UserService
@@ -64,4 +64,23 @@ def list_users(
             is_active=user.is_active,
         )
         for user in users
+    ]
+
+@router.get("/assignable", response_model=list[UserResponse])
+def list_assignable_users(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission(Permission.CREATE_CASE)
+    ),
+):
+    users = user_service.list_users(db=db)
+    return [
+        UserResponse(
+            id=str(user.id),
+            username=user.username,
+            role=user.role,
+            is_active=user.is_active,
+        )
+        for user in users
+        if user.is_active and normalize_role(user.role) in {UserRole.LAWYER, UserRole.LITIGANT}
     ]

@@ -31,10 +31,39 @@ const permissions = {
 
 type Role = keyof typeof permissions;
 
+function formatDetail(detail: unknown, fallback: string): string {
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const parts = detail
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object") {
+          const rec = item as { loc?: unknown[]; msg?: unknown };
+          const field = Array.isArray(rec.loc) && rec.loc.length > 0
+            ? String(rec.loc[rec.loc.length - 1])
+            : "";
+          const msg = rec.msg != null ? String(rec.msg) : JSON.stringify(item);
+          return field ? `${field}: ${msg}` : msg;
+        }
+        return String(item);
+      })
+      .filter(Boolean);
+    return parts.length > 0 ? parts.join(" · ") : fallback;
+  }
+  if (detail && typeof detail === "object") {
+    const rec = detail as { msg?: unknown; message?: unknown };
+    if (typeof rec.msg === "string" && rec.msg.trim()) return rec.msg;
+    if (typeof rec.message === "string" && rec.message.trim()) return rec.message;
+    return JSON.stringify(detail);
+  }
+  return fallback;
+}
+
 export default function Home() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<Role | null>(null);
+    const [showPassword, setShowPassword] = useState(false);
+const [role, setRole] = useState<Role | null>(null);
   const [message, setMessage] = useState("");
   const [showUserManagement, setShowUserManagement] = useState(false);
   const [users, setUsers] = useState<any[]>([]);
@@ -399,6 +428,7 @@ export default function Home() {
       .then(async (response) => {
         if (!response.ok) {
           localStorage.removeItem("access_token");
+    setUseCommandMap(true);
           return;
         }
 
@@ -440,11 +470,12 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Login failed");
+        setMessage(formatDetail(data.detail, "Login failed"));
         return;
       }
 
       localStorage.setItem("access_token", data.access_token);
+      setUseCommandMap(true);
 
       const meResponse = await fetch("http://localhost:8000/auth/me", {
         headers: {
@@ -524,7 +555,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Failed to load workflow queue");
+        setMessage(formatDetail(data.detail, "Failed to load workflow queue"));
         return;
       }
 
@@ -561,7 +592,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Failed to load dashboard");
+        setMessage(formatDetail(data.detail, "Failed to load dashboard"));
         return;
       }
 
@@ -692,7 +723,7 @@ export default function Home() {
     const data = await response.json();
 
     if (!response.ok) {
-      setMessage(data.detail || "Failed to load audit logs");
+      setMessage(formatDetail(data.detail, "Failed to load audit logs"));
       return;
     }
 
@@ -715,7 +746,7 @@ export default function Home() {
     const data = await response.json();
 
     if (!response.ok) {
-      setMessage(data.detail || "Failed to load users");
+      setMessage(formatDetail(data.detail, "Failed to load users"));
       return;
     }
 
@@ -745,7 +776,7 @@ export default function Home() {
     const data = await response.json();
 
     if (!response.ok) {
-      setMessage(data.detail || "Failed to create user");
+      setMessage(formatDetail(data.detail, "Failed to create user"));
       return;
     }
 
@@ -868,7 +899,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Fairness audit failed");
+        setMessage(formatDetail(data.detail, "Fairness audit failed"));
         return;
       }
 
@@ -906,7 +937,7 @@ export default function Home() {
       );
       const data = await response.json();
       if (!response.ok) {
-        setMessage(data.detail || "Vulnerability assessment failed");
+        setMessage(formatDetail(data.detail, "Vulnerability assessment failed"));
         return;
       }
       setVulnerabilityResult(data);
@@ -941,7 +972,7 @@ export default function Home() {
       );
       const data = await response.json();
       if (!response.ok) {
-        setMessage(data.detail || "What-if simulation failed");
+        setMessage(formatDetail(data.detail, "What-if simulation failed"));
         return;
       }
       setWhatIfResult(data);
@@ -1009,7 +1040,7 @@ export default function Home() {
       );
       const data = await response.json();
       if (!response.ok) {
-        setMessage(data.detail || "Demographic breakdown failed");
+        setMessage(formatDetail(data.detail, "Demographic breakdown failed"));
         return;
       }
       setDemographicResult(data);
@@ -1043,7 +1074,7 @@ export default function Home() {
       });
       const data = await response.json();
       if (!response.ok) {
-        setMessage(data.detail || "Schedule proposal failed");
+        setMessage(formatDetail(data.detail, "Schedule proposal failed"));
         return;
       }
       setScheduleResult(data);
@@ -1133,7 +1164,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Merit calculation failed");
+        setMessage(formatDetail(data.detail, "Merit calculation failed"));
         return;
       }
 
@@ -1197,7 +1228,7 @@ export default function Home() {
 
       const data = await response.json();
       if (!response.ok) {
-        setMessage(data.detail || "Failed to update merit factors");
+        setMessage(formatDetail(data.detail, "Failed to update merit factors"));
         return;
       }
 
@@ -1230,7 +1261,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Prioritization calculation failed");
+        setMessage(formatDetail(data.detail, "Prioritization calculation failed"));
         return;
       }
 
@@ -1287,7 +1318,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Explanation generation failed");
+        setMessage(formatDetail(data.detail, "Explanation generation failed"));
         return;
       }
 
@@ -1326,7 +1357,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Failed to update case");
+        setMessage(formatDetail(data.detail, "Failed to update case"));
         return;
       }
 
@@ -1369,7 +1400,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Failed to create hearing");
+        setMessage(formatDetail(data.detail, "Failed to create hearing"));
         return;
       }
 
@@ -1422,7 +1453,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Failed to create petition");
+        setMessage(formatDetail(data.detail, "Failed to create petition"));
         return;
       }
 
@@ -1552,7 +1583,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Failed to load petition");
+        setMessage(formatDetail(data.detail, "Failed to load petition"));
         return;
       }
 
@@ -1592,7 +1623,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Failed to update hearing");
+        setMessage(formatDetail(data.detail, "Failed to update hearing"));
         return;
       }
 
@@ -1701,7 +1732,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Timeline prediction failed");
+        setMessage(formatDetail(data.detail, "Timeline prediction failed"));
         return;
       }
 
@@ -1767,7 +1798,7 @@ export default function Home() {
     const data = await response.json();
 
     if (!response.ok) {
-      setMessage(data.detail || "Failed to update petition");
+      setMessage(formatDetail(data.detail, "Failed to update petition"));
       return;
     }
 
@@ -1804,7 +1835,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Failed to resubmit petition");
+        setMessage(formatDetail(data.detail, "Failed to resubmit petition"));
         return;
       }
 
@@ -1844,7 +1875,7 @@ export default function Home() {
       const data = await response.json();
 
       if (!response.ok) {
-        setMessage(data.detail || "Failed to create case");
+        setMessage(formatDetail(data.detail, "Failed to create case"));
         return;
       }
 
@@ -1895,7 +1926,8 @@ export default function Home() {
   }, [role, cases.length]);
 
   if (role) {
-    if (useCommandMap) {
+    const isLawyerSession = /lawyer|advocate|counsel/i.test(String(role));
+    if (useCommandMap || isLawyerSession) {
       return (
         <BangaloreCommandDashboard
           role={role}
@@ -5440,14 +5472,36 @@ export default function Home() {
 
           <label className="mt-4 block text-sm font-medium text-slate-700">
             Password
-            <input
-              className="mt-2 w-full rounded border p-3"
-              type="password"
-              autoComplete="current-password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
+            <div className="relative mt-2">
+              <input
+                className="w-full rounded border p-3 pr-11"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                title={showPassword ? "Hide password" : "Show password"}
+                className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                {showPassword ? (
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                    <line x1="1" y1="1" x2="23" y2="23" />
+                  </svg>
+                ) : (
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                )}
+              </button>
+            </div>
           </label>
 
           <button

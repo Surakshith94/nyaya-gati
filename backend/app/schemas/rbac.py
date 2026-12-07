@@ -51,6 +51,7 @@ ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {
 
     UserRole.JUDGE: {
         Permission.VIEW_CASES,
+        Permission.UPDATE_CASE,
         Permission.SCORE_CASE,
         Permission.VIEW_TIMELINE,
         Permission.VIEW_EXPLANATION,

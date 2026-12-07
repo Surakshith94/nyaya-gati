@@ -38,6 +38,7 @@ const ROLE_ALLOWED_SECTIONS: Record<string, string[]> = {
     "intelligence",
     "timeline",
     "scheduling",
+    "documents",
     "notifications",
     "settings",
   ],
@@ -54,7 +55,7 @@ const ROLE_ALLOWED_SECTIONS: Record<string, string[]> = {
     "notifications",
     "settings",
   ],
-  LAWYER: ["dashboard", "intelligence", "timeline", "explain"],
+  LAWYER: ["dashboard", "intelligence", "timeline", "scheduling", "documents", "explain"],
   LITIGANT: ["dashboard", "timeline"],
 };
 

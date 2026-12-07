@@ -1,5 +1,5 @@
-from datetime import date
-from uuid import UUID
+from datetime import date, datetime
+from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
 
@@ -9,10 +9,26 @@ from backend.app.models.hearing import Hearing
 
 class CaseService:
 
+    def generate_case_number(self, db: Session, case_type: str) -> str:
+        prefix_type = "CRIM" if str(case_type).upper() == "CRIMINAL" else "CIV"
+        year = datetime.utcnow().year
+        base_prefix = f"NG-{prefix_type}-{year}-"
+        existing_count = (
+            db.query(Case)
+            .filter(Case.case_number.like(f"{base_prefix}%"))
+            .count()
+        )
+        seq = existing_count + 1
+        candidate = f"{base_prefix}{seq:04d}"
+        while db.query(Case).filter(Case.case_number == candidate).first() is not None:
+            seq += 1
+            candidate = f"{base_prefix}{seq:04d}"
+        return candidate
+
     def create_case(
         self,
         db: Session,
-        case_number: str,
+        case_number: str | None,
         title: str,
         case_type: str,
         category: str | None,
@@ -22,8 +38,15 @@ class CaseService:
         litigant_id: UUID | None = None,
         lawyer_id: UUID | None = None,
     ) -> Case:
+        resolved_case_number = (
+            case_number.strip()
+            if case_number and case_number.strip()
+            else self.generate_case_number(db=db, case_type=case_type)
+        )
+        if str(case_type or "").strip().upper() == "CRIMINAL" and str(case_number or "").upper().startswith("NG-CIV-"):
+            case_number = "NG-CRIM-" + str(case_number)[7:]
         case = Case(
-            case_number=case_number,
+            case_number=resolved_case_number,
             title=title,
             case_type=case_type,
             category=category,

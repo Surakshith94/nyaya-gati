@@ -57,14 +57,24 @@ class LitigantDashboardService:
                 .order_by(TimelinePrediction.created_at.desc())
             ).first()
 
+            assigned_lawyer_username = None
+            if case.lawyer_id:
+                lawyer = db.get(User, case.lawyer_id)
+                if lawyer:
+                    assigned_lawyer_username = lawyer.username
+
             case_summaries.append(
                 LitigantCaseSummary(
                     id=case.id,
                     case_number=case.case_number,
                     title=case.title,
                     case_type=case.case_type,
+                    category=case.category,
+                    description=case.description,
                     status=case.status,
                     filing_date=case.filing_date,
+                    updated_at=case.updated_at,
+                    assigned_lawyer_username=assigned_lawyer_username,
                     predicted_remaining_duration_days=(
                         timeline.predicted_remaining_duration_days
                         if timeline

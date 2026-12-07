@@ -9,8 +9,12 @@ class LitigantCaseSummary(BaseModel):
     case_number: str
     title: str
     case_type: str
+    category: str | None = None
+    description: str | None = None
     status: str
     filing_date: date | None
+    updated_at: datetime | None = None
+    assigned_lawyer_username: str | None = None
 
     predicted_remaining_duration_days: float | None
     estimated_disposal_date: date | None
